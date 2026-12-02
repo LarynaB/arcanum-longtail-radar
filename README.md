@@ -1,24 +1,35 @@
-# 🦎 Arcanum Long-Tail Radar
+# Arcanum Long-Tail Radar
 
-**Real-time Solana Long-Tail DEX Pool Anti-Rug & Momentum Agent**
+**Zero-LLM Deterministic Solana Anti-Rug, Momentum & Wallet Intelligence Agent**  
+Built for the **CoinGecko API × Superteam Solana "Long Tail" Hackathon (AI Agents Track, Dec 1–15, 2026)**.
 
-Built for the **CoinGecko API × Superteam Solana "Long Tail" Hackathon (Dec 1–15, 2026)** — Track 2: *AI Agents (research, monitor & act on live data)*.
+- **Live App**: https://arcanumfleet.tech/longtail
+- **Attribution**: Data by [CoinGecko API](https://www.coingecko.com/en/api)
 
-> **Data by CoinGecko API**
+## Built From Dec 1, 2026
+This entire standalone module (`radar.py`, `index.html`, verifiable API call trace, 8-gate anti-rug engine, and Solana wallet + 24h market chart inspector) was built from scratch starting **Dec 1, 2026** for the Long Tail Hackathon.
 
-## What It Does
-- **Live Long-Tail Solana Ingestion:** Queries CoinGecko's Onchain API (`pro-api.coingecko.com/api/v3/onchain/networks/solana/trending_pools` & `new_pools`) using `COINGECKO_API_KEY`.
-- **8 Deterministic Anti-Rug Safety Gates (`$0` cloud LLM burn):**
-  1. `G1_liquidity_floor` (`>= $15,000`)
-  2. `G2_volume_activity` (`24h vol >= $10,000`)
-  3. `G3_fdv_to_liq_sanity` (`FDV / Liquidity <= 150x`)
-  4. `G4_buy_sell_balance` (`35%–85% buy ratio`)
-  5. `G5_tx_participation` (`>= 25 tx / 24h`)
-  6. `G6_no_extreme_dump` (`24h change > -45%`)
-  7. `G7_no_parabolic_trap` (`1h change < +120%`)
-  8. `G8_active_1h_flow` (`1h vol >= $500`)
-- **Agent-Ready JSON API:** Exposes `GET /api/longtail/scan?mode=trending|new` with `"attribution": "Data by CoinGecko API"` and per-pool safety verdicts (`SAFE_ALPHA`, `WATCHLIST`, `HIGH_RISK_RUG`).
+## How CoinGecko API Is Used
+- **`GET /api/v3/onchain/networks/solana/trending_pools`** & **`new_pools`** (Analyst Pro): Streams live Solana DEX pool liquidity, 24h/1h volume, FDV, price changes, and buy/sell transaction counts.
+- **`GET /api/v3/onchain/wallets/{address}/balances?networks=solana`**: Prices every Solana token holding in any wallet address with USD value, 24h change, and CoinGecko coin ID.
+- **`GET /api/v3/coins/{id}/market_chart?vs_currency=usd&days=1`**: Renders a live 24h price chart for the wallet's largest CoinGecko-listed holding.
+- **Verifiable Provenance**: Every number in the agent's executive brief cites and links directly to the exact CoinGecko API call (`c1`, `c2`) with HTTP status, latency (`ms`), and raw response sample.
 
-## Live Demo
-- **UI:** `https://arcanumfleet.tech/longtail`
-- **Agent JSON API:** `https://arcanumfleet.tech/api/longtail/scan?mode=trending`
+## How Solana Is Used
+- Live Solana DEX pool screening across trending and newly launched pools via CoinGecko's `solana` onchain network.
+- 8 deterministic anti-rug safety gates (`G1`–`G8`: liquidity floor, 24h volume, FDV/liquidity sanity, buy/sell balance, tx participation, dump protection, parabolic trap filter, and 1h flow).
+- Any Solana base58 wallet address can be scanned live for priced holdings, liquidity depth, and 24h performance, with direct Solscan & GeckoTerminal deep links.
+
+## Quickstart
+```bash
+git clone https://github.com/LarynaB/arcanum-longtail-radar.git
+cd arcanum-longtail-radar
+cp .env.example .env
+# Add your CoinGecko Analyst Pro API key to .env
+pip install httpx fastapi uvicorn
+python3 -c "import asyncio; from radar import scan_solana_longtail; print(asyncio.run(scan_solana_longtail('trending'))['data_source'])"
+```
+
+## Screenshots & Demo Video
+- Demo video (<= 3 min): _Coming soon_
+- Live dashboard screenshots: _Coming soon_

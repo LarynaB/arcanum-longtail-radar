@@ -276,47 +276,54 @@ async def scan_solana_wallet(address: str) -> Dict[str, Any]:
     api_calls: List[Dict[str, Any]] = []
     holdings: List[Dict[str, Any]] = []
     coin_ids: List[str] = []
-    matched_news: List[Dict[str, Any]] = []
-    all_news_count = 0
+    total_usd = 0.0
+    total_holdings_count = 0
+    chart_coin: Dict[str, Any] = {}
 
     async with httpx.AsyncClient(timeout=14.0) as client:
-        # c1: Wallet balances
+        # c1: Wallet balances (JSON:API data.attributes.balances)
         bal_path = f"/onchain/wallets/{address}/balances?networks=solana&per_page=50&value_usd_min=1"
         t0 = time.perf_counter()
         try:
             r_bal = await client.get(f"{PRO_API_ROOT}{bal_path}", headers=headers)
             lat1 = int((time.perf_counter() - t0) * 1000)
-            raw_items: List[Dict[str, Any]] = []
             if r_bal.status_code == 200:
                 body = r_bal.json()
-                raw_items = body.get("data") or body.get("tokens") or []
-                if isinstance(raw_items, dict):
-                    raw_items = raw_items.get("tokens") or raw_items.get("balances") or []
+                attrs = (body.get("data") or {}).get("attributes") or {}
+                total_usd = round(_safe_float(attrs.get("total_value_usd")), 2)
+                total_holdings_count = int(attrs.get("total_holdings") or 0)
+                raw_items = attrs.get("balances") or []
 
-            for item in raw_items:
-                attrs = item.get("attributes") if isinstance(item, dict) and "attributes" in item else item
-                if not isinstance(attrs, dict):
-                    continue
-                symbol = str(attrs.get("symbol") or attrs.get("token_symbol") or "?").upper()
-                name = str(attrs.get("name") or attrs.get("token_name") or symbol)
-                coin_id = str(attrs.get("coingecko_coin_id") or attrs.get("coin_id") or "").strip()
-                val_usd = _safe_float(attrs.get("value_usd") or attrs.get("usd_value"))
-                bal = _safe_float(attrs.get("balance") or attrs.get("amount"))
-                chg_24h = _safe_float(attrs.get("price_change_percentage_24h") or attrs.get("change_24h_pct"))
-                if val_usd <= 0 and bal <= 0:
-                    continue
-                holdings.append({
-                    "symbol": symbol,
-                    "name": name,
-                    "coin_id": coin_id,
-                    "balance": round(bal, 4),
-                    "value_usd": round(val_usd, 2),
-                    "change_24h_pct": round(chg_24h, 2),
-                })
-                if coin_id:
-                    coin_ids.append(coin_id)
+                for item in raw_items:
+                    if not isinstance(item, dict):
+                        continue
+                    symbol = str(item.get("symbol") or "?").upper()
+                    name = str(item.get("name") or symbol)
+                    coin_id = str(item.get("coingecko_coin_id") or "").strip()
+                    val_usd = _safe_float(item.get("value_usd"))
+                    bal = _safe_float(item.get("balance"))
+                    chg_24h = _safe_float(item.get("h24_price_change_percentage"))
+                    liq_usd = _safe_float(item.get("total_reserve_in_usd"))
+                    if val_usd <= 0 and bal <= 0:
+                        continue
+                    holdings.append({
+                        "symbol": symbol,
+                        "name": name,
+                        "coin_id": coin_id,
+                        "balance": round(bal, 4),
+                        "value_usd": round(val_usd, 2),
+                        "change_24h_pct": round(chg_24h, 2),
+                        "liquidity_usd": round(liq_usd, 2),
+                    })
+                    if coin_id:
+                        coin_ids.append(coin_id)
 
             holdings.sort(key=lambda x: x["value_usd"], reverse=True)
+            if not total_usd and holdings:
+                total_usd = round(sum(h["value_usd"] for h in holdings), 2)
+            if not total_holdings_count:
+                total_holdings_count = len(holdings)
+
             api_calls.append({
                 "id": "c1",
                 "tool": "get_wallet_holdings",
@@ -324,7 +331,7 @@ async def scan_solana_wallet(address: str) -> Dict[str, Any]:
                 "path": bal_path,
                 "status": r_bal.status_code,
                 "latency_ms": lat1,
-                "summary": f"Loaded {len(holdings)} priced Solana holdings ({len(set(coin_ids))} CoinGecko IDs)",
+                "summary": f"Loaded {total_holdings_count} Solana holdings (${total_usd:,.0f} total, {len(set(coin_ids))} CoinGecko IDs)",
                 "sample": holdings[:4],
             })
         except Exception as exc:
@@ -339,57 +346,50 @@ async def scan_solana_wallet(address: str) -> Dict[str, Any]:
                 "sample": [],
             })
 
-        # c2: CoinGecko News matched against wallet coin IDs
-        news_path = "/news?per_page=25&page=1"
-        t1 = time.perf_counter()
-        try:
-            r_news = await client.get(f"{PRO_API_ROOT}{news_path}", headers=headers)
-            lat2 = int((time.perf_counter() - t1) * 1000)
-            news_items: List[Dict[str, Any]] = []
-            if r_news.status_code == 200:
-                news_items = r_news.json().get("data") or []
-            all_news_count = len(news_items)
-            cid_set = set(coin_ids)
-            sym_map = {h["coin_id"]: h["symbol"] for h in holdings if h["coin_id"]}
+        # c2: 24h Market Chart for the wallet's top CoinGecko-listed holding
+        top_listed = next((h for h in holdings if h.get("coin_id")), None)
+        if top_listed:
+            cid = top_listed["coin_id"]
+            chart_path = f"/coins/{cid}/market_chart?vs_currency=usd&days=1"
+            t1 = time.perf_counter()
+            try:
+                r_ch = await client.get(f"{PRO_API_ROOT}{chart_path}", headers=headers)
+                lat2 = int((time.perf_counter() - t1) * 1000)
+                pts: List[float] = []
+                if r_ch.status_code == 200:
+                    raw_pts = r_ch.json().get("prices") or []
+                    step = max(1, len(raw_pts) // 48)
+                    pts = [round(float(p[1]), 6) for p in raw_pts[::step] if len(p) >= 2]
+                pct_24h = round(((pts[-1] - pts[0]) / pts[0]) * 100, 2) if len(pts) >= 2 and pts[0] else 0.0
+                chart_coin = {
+                    "symbol": top_listed["symbol"],
+                    "coin_id": cid,
+                    "points": pts,
+                    "change_24h_pct": pct_24h,
+                    "latest_price": pts[-1] if pts else 0.0,
+                }
+                api_calls.append({
+                    "id": "c2",
+                    "tool": "get_price_history",
+                    "method": "GET",
+                    "path": chart_path,
+                    "status": r_ch.status_code,
+                    "latency_ms": lat2,
+                    "summary": f"Fetched 24h price history for {top_listed['symbol']} ({len(pts)} sampled points, {pct_24h:+.2f}%)",
+                    "sample": {"coin_id": cid, "points_count": len(pts), "first": pts[0] if pts else None, "last": pts[-1] if pts else None},
+                })
+            except Exception as exc:
+                api_calls.append({
+                    "id": "c2",
+                    "tool": "get_price_history",
+                    "method": "GET",
+                    "path": chart_path,
+                    "status": 0,
+                    "latency_ms": int((time.perf_counter() - t1) * 1000),
+                    "summary": f"Market chart call failed: {type(exc).__name__}",
+                    "sample": [],
+                })
 
-            for n in news_items:
-                related = n.get("related_coin_ids") or []
-                hits = [cid for cid in related if cid in cid_set]
-                if hits:
-                    matched_news.append({
-                        "title": n.get("title") or "",
-                        "url": n.get("url") or "",
-                        "site": n.get("news_site") or n.get("author") or "CoinGecko News",
-                        "created_at": n.get("created_at") or n.get("updated_at") or "",
-                        "matched_coins": [sym_map.get(c, c) for c in hits],
-                    })
-
-            api_calls.append({
-                "id": "c2",
-                "tool": "get_news",
-                "method": "GET",
-                "path": news_path,
-                "status": r_news.status_code,
-                "latency_ms": lat2,
-                "summary": f"Scanned {all_news_count} headlines; {len(matched_news)} matched wallet coin IDs",
-                "sample": [
-                    {"title": n.get("title"), "related_coin_ids": n.get("related_coin_ids", [])}
-                    for n in news_items[:3]
-                ],
-            })
-        except Exception as exc:
-            api_calls.append({
-                "id": "c2",
-                "tool": "get_news",
-                "method": "GET",
-                "path": news_path,
-                "status": 0,
-                "latency_ms": int((time.perf_counter() - t1) * 1000),
-                "summary": f"News call failed: {type(exc).__name__}",
-                "sample": [],
-            })
-
-    total_usd = round(sum(h["value_usd"] for h in holdings), 2)
     payload = {
         "ok": True,
         "attribution": ATTRIBUTION,
@@ -397,11 +397,9 @@ async def scan_solana_wallet(address: str) -> Dict[str, Any]:
         "scanned_at": _utc_now_iso(),
         "address": address,
         "total_usd": total_usd,
-        "holdings_count": len(holdings),
-        "all_news_count": all_news_count,
-        "matched_news_count": len(matched_news),
+        "holdings_count": total_holdings_count,
         "holdings": holdings[:25],
-        "matched_news": matched_news[:12],
+        "chart_coin": chart_coin,
         "api_calls": api_calls,
     }
     _WALLET_CACHE[address] = {"ts": now, "payload": payload}

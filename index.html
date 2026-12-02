@@ -194,8 +194,8 @@
         <div id="w-holdings" style="font-size:13px;color:var(--muted);">No wallet scanned yet.</div>
       </div>
       <div class="card">
-        <h3>Headlines Linked to Holdings (<span id="w-news-count">0</span>)</h3>
-        <div id="w-news" style="font-size:13px;color:var(--muted);">No headlines scanned yet.</div>
+        <h3>Top Holding 24h Chart (<span id="w-chart-title">—</span>)</h3>
+        <div id="w-chart" style="font-size:13px;color:var(--muted);">Scan a wallet to load its 24h CoinGecko market chart.</div>
       </div>
     </div>
   </section>
@@ -392,24 +392,25 @@ function renderTable() {
 async function loadWallet() {
   const addr = document.getElementById('wallet-addr').value.trim();
   const hBox = document.getElementById('w-holdings');
-  const nBox = document.getElementById('w-news');
+  const cBox = document.getElementById('w-chart');
   hBox.innerHTML = 'Loading Solana wallet balances via CoinGecko Analyst Pro...';
-  nBox.innerHTML = 'Matching CoinGecko news to wallet coin IDs...';
+  cBox.innerHTML = 'Loading 24h CoinGecko market chart...';
   try {
     const r = await fetch('/api/longtail/wallet?address=' + encodeURIComponent(addr));
     const d = await r.json();
     if (!d.ok) {
       hBox.innerHTML = '<span style="color:var(--red)">' + (d.error || 'Wallet scan failed') + '</span>';
-      nBox.innerHTML = '—';
+      cBox.innerHTML = '—';
       return;
     }
     lastPayload = d;
     updateTelemetry(d);
     document.getElementById('w-total').textContent = fmtUsd(d.total_usd);
-    document.getElementById('w-news-count').textContent = d.matched_news_count;
+    const ch = d.chart_coin || {};
+    document.getElementById('w-chart-title').textContent = ch.symbol ? `${ch.symbol} (${ch.change_24h_pct >= 0 ? '+' : ''}${ch.change_24h_pct}%)` : '—';
     document.getElementById('wallet-brief-list').innerHTML = `
       <li>Wallet holds ${cite(d.holdings_count + ' priced Solana tokens', 'c1')} valued at ${cite(fmtUsd(d.total_usd), 'c1')}.</li>
-      <li>Scanned ${cite(d.all_news_count + ' latest CoinGecko headlines', 'c2')} and matched ${cite(d.matched_news_count + ' headlines', 'c2')} directly to this wallet's CoinGecko coin IDs.</li>
+      <li>${ch.symbol ? `Largest CoinGecko-listed holding <b>${ch.symbol}</b> moved ${cite((ch.change_24h_pct >= 0 ? '+' : '') + ch.change_24h_pct + '%', 'c2')} over the last 24h.` : 'No 24h market chart available.'}</li>
     `;
     hBox.innerHTML = (d.holdings || []).slice(0, 12).map(h => `
       <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);">
@@ -418,15 +419,25 @@ async function loadWallet() {
       </div>
     `).join('') || 'No priced tokens found.';
 
-    nBox.innerHTML = (d.matched_news || []).map(n => `
-      <div class="news-item">
-        <a href="${n.url}" target="_blank" rel="noopener">${n.title} &nearr;</a>
-        <div class="news-meta">
-          <span>${n.site}</span>
-          ${(n.matched_coins || []).map(c => `<span class="coin-tag">${c}</span>`).join('')}
+    if (ch.points && ch.points.length >= 2) {
+      const pts = ch.points;
+      const min = Math.min(...pts), max = Math.max(...pts), span = (max - min) || 1;
+      const W = 420, H = 150;
+      const coords = pts.map((v, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 12 - ((v - min) / span) * (H - 24)).toFixed(1)}`).join(' ');
+      const stroke = ch.change_24h_pct >= 0 ? '#34d399' : '#f87171';
+      cBox.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:150px;display:block;background:#070c17;border-radius:10px;border:1px solid var(--border);">
+          <polyline fill="none" stroke="${stroke}" stroke-width="2.5" points="${coords}" />
+        </svg>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--muted);">
+          <span>24h Low: <b>$${min}</b></span>
+          <span>Latest: <b>$${ch.latest_price}</b></span>
+          <span>24h High: <b>$${max}</b></span>
         </div>
-      </div>
-    `).join('') || 'No headlines in the latest feed matched this wallet\'s holdings.';
+      `;
+    } else {
+      cBox.innerHTML = 'No 24h chart points returned.';
+    }
 
     renderTrace(d.api_calls || [], '/api/longtail/wallet?address=' + encodeURIComponent(addr));
   } catch (e) {
