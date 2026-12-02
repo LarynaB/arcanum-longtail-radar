@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arcanum Long-Tail Radar — Solana Anti-Rug Agent | Data by CoinGecko API</title>
+<style>
+  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --accent:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#f87171; --text:#e2e8f0; --muted:#94a3b8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
+  .wrap { max-width:1120px; margin:0 auto; padding:24px 20px 60px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:24px; }
+  .home-btn { background:var(--accent); color:#020617; font:700 13px -apple-system,Segoe UI,sans-serif; padding:8px 14px; border-radius:999px; text-decoration:none; }
+  .cg-badge { font-size:12.5px; font-weight:700; color:#8dc63f; border:1px solid rgba(141,198,63,.4); background:rgba(141,198,63,.1); padding:5px 12px; border-radius:999px; text-decoration:none; }
+  h1 { font-size:36px; margin:0 0 8px; color:#fff; }
+  h1 span { color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 22px; max-width:780px; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:20px; }
+  .stat { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; text-align:center; }
+  .stat b { display:block; font-size:24px; color:#fff; }
+  .stat span { font-size:12.5px; color:var(--muted); }
+  .controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
+  button { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:9px 16px; font-weight:700; font-size:13.5px; cursor:pointer; }
+  button.active { background:var(--accent); color:#020617; border-color:var(--accent); }
+  .table-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--border); border-radius:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { padding:12px 14px; text-align:left; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .pill { display:inline-block; font-size:11.5px; font-weight:800; padding:3px 9px; border-radius:999px; }
+  .SAFE_ALPHA { background:rgba(52,211,153,.15); color:var(--green); border:1px solid rgba(52,211,153,.4); }
+  .WATCHLIST { background:rgba(251,191,36,.15); color:var(--amber); border:1px solid rgba(251,191,36,.4); }
+  .HIGH_RISK_RUG { background:rgba(248,113,113,.15); color:var(--red); border:1px solid rgba(248,113,113,.4); }
+  .pos { color:var(--green); font-weight:700; }
+  .neg { color:var(--red); font-weight:700; }
+  footer { margin-top:32px; text-align:center; color:var(--muted); font-size:13px; }
+  footer a { color:#8dc63f; text-decoration:none; font-weight:700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <a href="/overview" class="home-btn">&larr; Return Home</a>
+    <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-badge">🦎 Data by CoinGecko API</a>
+  </div>
+
+  <h1>🦎 Arcanum <span>Long-Tail Radar</span></h1>
+  <p class="sub">Real-time Solana long-tail DEX pool scanner powered by CoinGecko Onchain data + 8 deterministic anti-rug safety gates (liquidity floor, FDV/liquidity sanity, buy/sell balance, wash-trade &amp; parabolic trap filters).</p>
+
+  <div class="stats">
+    <div class="stat"><b id="s-total">—</b><span>Solana Pools Scanned</span></div>
+    <div class="stat"><b id="s-safe" style="color:var(--green)">—</b><span>Safe Alpha (7–8/8 Gates)</span></div>
+    <div class="stat"><b id="s-watch" style="color:var(--amber)">—</b><span>Watchlist (5–6/8 Gates)</span></div>
+    <div class="stat"><b id="s-rug" style="color:var(--red)">—</b><span>High Risk / Rug (&lt;5/8)</span></div>
+  </div>
+
+  <div class="controls">
+    <button id="btn-trending" class="active" onclick="loadMode('trending')">🔥 Trending Solana Pools</button>
+    <button id="btn-new" onclick="loadMode('new')">🆕 Newly Launched Long-Tail Pools</button>
+    <a href="/api/longtail/scan?mode=trending" target="_blank" style="margin-left:auto;color:var(--accent);font-size:13px;font-weight:600;text-decoration:none;">Agent JSON API &rarr;</a>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Pool</th>
+          <th>Verdict</th>
+          <th>8-Gate Score</th>
+          <th>Liquidity</th>
+          <th>24h Volume</th>
+          <th>24h Change</th>
+          <th>Buys / Sells</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <footer>
+    Arcanum Fleet · CoinGecko API × Superteam Solana "Long Tail" Hackathon · <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>
+  </footer>
+</div>
+
+<script>
+const fmtUsd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+async function loadMode(mode) {
+  document.getElementById('btn-trending').classList.toggle('active', mode === 'trending');
+  document.getElementById('btn-new').classList.toggle('active', mode === 'new');
+  const tbody = document.getElementById('rows');
+  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>';
+  try {
+    const r = await fetch('/api/longtail/scan?mode=' + mode);
+    const d = await r.json();
+    document.getElementById('s-total').textContent = d.total_scanned;
+    document.getElementById('s-safe').textContent = d.safe_alpha_count;
+    document.getElementById('s-watch').textContent = d.watchlist_count;
+    document.getElementById('s-rug').textContent = d.high_risk_count;
+    tbody.innerHTML = (d.pools || []).map(p => `
+      <tr>
+        <td><b>${p.name}</b><br><span style="font-size:11.5px;color:var(--muted)">${p.pool_address.slice(0,8)}...${p.pool_address.slice(-6)}</span></td>
+        <td><span class="pill ${p.verdict}">${p.verdict.replaceAll('_',' ')}</span></td>
+        <td><b>${p.safety_score}%</b> (${p.gates_passed}/8)</td>
+        <td>${fmtUsd(p.liquidity_usd)}</td>
+        <td>${fmtUsd(p.volume_24h_usd)}</td>
+        <td class="${p.change_24h_pct >= 0 ? 'pos' : 'neg'}">${p.change_24h_pct >= 0 ? '+' : ''}${p.change_24h_pct}%</td>
+        <td>${p.buys_24h} / ${p.sells_24h}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No pools returned.</td></tr>';
+  } catch (e) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red);">Error loading pools: ' + e.message + '</td></tr>';
+  }
+}
+loadMode('trending');
+</script>
+</body>
+</html>
