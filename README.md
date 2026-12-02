@@ -32,4 +32,12 @@ python3 -c "import asyncio; from radar import scan_solana_longtail; print(asynci
 
 ## Screenshots & Demo Video
 - Demo video (<= 3 min): _Coming soon_
-- Live dashboard screenshots: _Coming soon_
+
+### 1. Long-Tail Pool Radar (Live CoinGecko Analyst Pro + 8-Gate Anti-Rug Inspector)
+![Long-Tail Pool Radar](screenshots/01_pool_radar.png)
+
+### 2. Portfolio Market Agent (Paper Solana Vault + OPSEC-Filtered Local Bridge LLM + Cited Calls)
+![Portfolio Market Agent](screenshots/02_portfolio_agent.png)
+
+### 3. Solana Wallet Inspector (49 Live Holdings + 24h CoinGecko Market Chart)
+![Solana Wallet Inspector](screenshots/03_wallet_inspector.png)
