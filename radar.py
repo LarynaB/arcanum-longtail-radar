@@ -6,6 +6,7 @@ Attribution: Data by CoinGecko API.
 
 import os
 import time
+from pathlib import Path
 from typing import Any, Dict, List
 
 import httpx
@@ -18,11 +19,35 @@ _CACHE: Dict[str, Dict[str, Any]] = {}
 CACHE_TTL_SECONDS = 45
 
 
+_CG_ENV_VARS = (
+    "COINGECKO_ANALYSTPLAN_KEY",
+    "COINGECKO_ANALYST_KEY",
+    "COINGECKO_API_KEY",
+    "CG_API_KEY",
+)
+
+
 def _get_cg_key() -> str:
-    for var in ("COINGECKO_ANALYST_KEY", "COINGECKO_API_KEY", "CG_API_KEY"):
+    for var in _CG_ENV_VARS:
         val = os.getenv(var, "").strip()
         if val:
             return val
+    # Fallback: read from local secrets/.env without mutating global env or logging secrets
+    secrets_env = Path(__file__).resolve().parents[2] / "secrets" / ".env"
+    if secrets_env.is_file():
+        try:
+            for line in secrets_env.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k = k.strip()
+                if k in _CG_ENV_VARS:
+                    val = v.strip().strip('"').strip("'")
+                    if val:
+                        return val
+        except OSError:
+            pass
     return ""
 
 
