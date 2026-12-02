@@ -210,7 +210,7 @@
           <div style="display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:12.5px;">
             <span style="color:var(--muted);">Scanned</span><b id="ag-ts">—</b>
             <span style="color:var(--muted);">Wallet</span><b>Paper Vault (SOL)</b>
-            <span style="color:var(--muted);">CoinGecko calls</span><b id="ag-calls">—</b>
+            <span style="color:var(--muted);white-space:nowrap;">CoinGecko calls</span><b id="ag-calls">—</b>
             <span style="color:var(--muted);">Run time</span><b id="ag-time">—</b>
             <span style="color:var(--muted);">Local LLM</span><b id="ag-llm" style="color:var(--accent);">—</b>
           </div>
@@ -241,12 +241,12 @@
   <section id="view-wallet" class="hidden">
     <div class="wallet-bar">
       <input id="wallet-addr" class="wallet-input" type="text" value="AVPKzX2QZ8E23SWR728yhMTnnqr9UjAZdgemfaE3qHg5" placeholder="Enter any Solana wallet address (base58)...">
-      <button class="active" onclick="loadWallet()">🔍 Scan Wallet + News</button>
+      <button class="active" onclick="loadWallet()">🔍 Scan Wallet + Chart</button>
     </div>
 
     <div id="wallet-brief" class="brief">
-      <div class="brief-head"><span>⚡ Wallet &amp; News Provenance Brief</span><span>/onchain/wallets + /news</span></div>
-      <ul id="wallet-brief-list"><li>Click <b>Scan Wallet + News</b> to price all Solana holdings and match CoinGecko headlines by <code>related_coin_ids</code>.</li></ul>
+      <div class="brief-head"><span>⚡ Wallet &amp; 24h Chart Provenance Brief</span><span>/onchain/wallets + /coins/{id}/market_chart</span></div>
+      <ul id="wallet-brief-list"><li>Click <b>Scan Wallet + Chart</b> to price all Solana holdings and render the top holding's 24h CoinGecko market chart.</li></ul>
     </div>
 
     <div class="wallet-grid">

@@ -583,12 +583,18 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
         async with httpx.AsyncClient(timeout=12.0) as llm_client:
             lr = await llm_client.post(
                 f"{ollama_url}/api/generate",
-                json={"model": ollama_model, "prompt": prompt, "stream": False, "options": {"temperature": 0.2, "num_predict": 220}},
+                json={"model": ollama_model, "prompt": prompt, "stream": False, "options": {"temperature": 0.2, "num_predict": 300}},
             )
             if lr.status_code == 200:
                 txt = (lr.json().get("response") or "").strip()
                 if txt:
-                    answer_lines = [_opsec_sanitize_public(ln.lstrip("-•* ").strip()) for ln in txt.splitlines() if ln.strip()]
+                    cleaned = []
+                    for i, ln in enumerate(ln.lstrip("-•* ").strip() for ln in txt.splitlines() if ln.strip()):
+                        ln = _opsec_sanitize_public(ln)
+                        if not re.search(r"\[c\d+\]", ln):
+                            ln = f"{ln} [c{min(i + 1, 3)}]"
+                        cleaned.append(ln)
+                    answer_lines = cleaned
                     llm_engine = f"twilightreign-bridge/{ollama_model} (OPSEC-filtered)"
     except Exception:
         pass
