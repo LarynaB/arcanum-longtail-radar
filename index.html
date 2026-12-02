@@ -128,7 +128,8 @@
 
   <div class="tabs">
     <button id="tab-radar" class="tab-btn active" onclick="switchTab('radar')">📡 Long-Tail Pool Radar</button>
-    <button id="tab-wallet" class="tab-btn" onclick="switchTab('wallet')">👛 Solana Wallet &amp; News Intel</button>
+    <button id="tab-agent" class="tab-btn" onclick="switchTab('agent')">🤖 Portfolio Market Agent</button>
+    <button id="tab-wallet" class="tab-btn" onclick="switchTab('wallet')">👛 Solana Wallet Inspector</button>
     <div class="tabs-right">
       <button id="btn-autopoll" class="mini-btn" onclick="toggleAutoPoll()">⏱ Auto-Poll 45s: OFF</button>
       <button class="mini-btn" onclick="refreshActive()">↻ Refresh</button>
@@ -191,7 +192,52 @@
     </div>
   </section>
 
-  <!-- TAB 2: WALLET & NEWS INTEL -->
+  <!-- TAB 2: PORTFOLIO MARKET AGENT (PAPER PORTFOLIO + LOCAL BRIDGE LLM) -->
+  <section id="view-agent" class="hidden">
+    <div class="wallet-grid" style="grid-template-columns:1fr 1.65fr;">
+      <div>
+        <div class="card" style="margin-bottom:14px;">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">
+            <span>PAPER PORTFOLIO</span><span id="ag-count">6 Solana tokens</span>
+          </div>
+          <div style="font-size:28px;font-weight:800;color:#fff;margin:4px 0 2px;" id="ag-total">—</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Valued live via CoinGecko API · <b id="ag-chg">—</b> (24h)</div>
+          <div id="ag-chart" style="margin-bottom:10px;"></div>
+          <div id="ag-holdings" style="font-size:12.5px;color:var(--muted);">Loading paper portfolio...</div>
+        </div>
+        <div class="card">
+          <h3>THIS RUN</h3>
+          <div style="display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:12.5px;">
+            <span style="color:var(--muted);">Scanned</span><b id="ag-ts">—</b>
+            <span style="color:var(--muted);">Wallet</span><b>Paper Vault (SOL)</b>
+            <span style="color:var(--muted);">CoinGecko calls</span><b id="ag-calls">—</b>
+            <span style="color:var(--muted);">Run time</span><b id="ag-time">—</b>
+            <span style="color:var(--muted);">Local LLM</span><b id="ag-llm" style="color:var(--accent);">—</b>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Ask Arcanum Market Agent (Local Bridge LLM · Every number cites its CoinGecko call)</h3>
+        <div class="controls" style="margin-bottom:12px;">
+          <button class="pill-filter" onclick="askAgent('What moved my portfolio today?')">What moved my portfolio today?</button>
+          <button class="pill-filter" onclick="askAgent('What is trending on Solana that I do not hold?')">What's trending that I don't hold?</button>
+          <button class="pill-filter" onclick="askAgent('Which of my holdings have the strongest momentum and safety?')">Strongest momentum &amp; safety?</button>
+          <button class="pill-filter" onclick="askAgent('Summarize the Solana long-tail market in 3 bullets')">Summarize market in 3 bullets</button>
+        </div>
+        <div class="wallet-bar">
+          <input id="ag-q" class="wallet-input" type="text" value="What moved my portfolio today?" placeholder="Ask about your paper portfolio or Solana movers...">
+          <button class="active" onclick="askAgent()">Ask Agent &rarr;</button>
+        </div>
+        <div id="ag-answer" class="brief" style="margin-bottom:0;">
+          <div class="brief-head"><span>⚡ Grounded Agent Brief</span><span>Click [c1] / [c2] / [c3] to inspect call</span></div>
+          <ul id="ag-answer-list"><li>Click any prompt above to run live CoinGecko Analyst Pro calls + local Ollama synthesis.</li></ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: WALLET & CHART INSPECTOR -->
   <section id="view-wallet" class="hidden">
     <div class="wallet-bar">
       <input id="wallet-addr" class="wallet-input" type="text" value="AVPKzX2QZ8E23SWR728yhMTnnqr9UjAZdgemfaE3qHg5" placeholder="Enter any Solana wallet address (base58)...">
@@ -253,11 +299,68 @@ let autoPollTimer = null;
 function switchTab(tab) {
   activeTab = tab;
   document.getElementById('tab-radar').classList.toggle('active', tab === 'radar');
+  document.getElementById('tab-agent').classList.toggle('active', tab === 'agent');
   document.getElementById('tab-wallet').classList.toggle('active', tab === 'wallet');
   document.getElementById('view-radar').classList.toggle('hidden', tab !== 'radar');
+  document.getElementById('view-agent').classList.toggle('hidden', tab !== 'agent');
   document.getElementById('view-wallet').classList.toggle('hidden', tab !== 'wallet');
   if (tab === 'wallet' && document.getElementById('w-holdings').textContent.includes('No wallet')) {
     loadWallet();
+  }
+  if (tab === 'agent' && document.getElementById('ag-total').textContent === '—') {
+    askAgent('What moved my portfolio today?');
+  }
+}
+
+function linkCitations(text) {
+  return text.replace(/\[(c\d+)\]/g, (_, id) => `<span class="cite" onclick="jumpToCall('${id}')">${id}</span>`);
+}
+
+async function askAgent(preset) {
+  const input = document.getElementById('ag-q');
+  if (preset) input.value = preset;
+  const q = input.value.trim() || 'What moved my portfolio today?';
+  const list = document.getElementById('ag-answer-list');
+  list.innerHTML = '<li>Running live CoinGecko Analyst Pro calls + local Ollama bridge LLM...</li>';
+  try {
+    const r = await fetch('/api/longtail/agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: q })
+    });
+    const d = await r.json();
+    lastPayload = d;
+    updateTelemetry(d);
+    const p = d.portfolio || {};
+    document.getElementById('ag-total').textContent = fmtUsd(p.total_usd);
+    const chgEl = document.getElementById('ag-chg');
+    chgEl.textContent = `${p.change_24h_pct >= 0 ? '+' : ''}${p.change_24h_pct}%`;
+    chgEl.className = p.change_24h_pct >= 0 ? 'pos' : 'neg';
+    document.getElementById('ag-ts').textContent = (d.scanned_at || '').slice(11, 19) + ' UTC';
+    document.getElementById('ag-calls').textContent = (d.api_calls || []).length;
+    document.getElementById('ag-time').textContent = (d.run_time_s || 0) + ' s';
+    document.getElementById('ag-llm').textContent = d.llm_engine || 'local';
+
+    document.getElementById('ag-holdings').innerHTML = (p.holdings || []).map(h => `
+      <div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);">
+        <span><b>${h.symbol}</b> <span style="color:var(--muted);font-size:11.5px;">${h.name}</span></span>
+        <span><b>${fmtUsd(h.value_usd)}</b> <span class="${h.change_24h_pct >= 0 ? 'pos' : 'neg'}" style="margin-left:6px;font-size:11.5px;">${h.change_24h_pct >= 0 ? '+' : ''}${h.change_24h_pct}%</span></span>
+      </div>
+    `).join('');
+
+    const pts = p.chart_points || [];
+    if (pts.length >= 2) {
+      const min = Math.min(...pts), max = Math.max(...pts), span = (max - min) || 1;
+      const W = 320, H = 76;
+      const coords = pts.map((v, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${(H - 8 - ((v - min) / span) * (H - 16)).toFixed(1)}`).join(' ');
+      const stroke = p.change_24h_pct >= 0 ? '#34d399' : '#f87171';
+      document.getElementById('ag-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:76px;display:block;background:#070c17;border-radius:8px;border:1px solid var(--border);"><polyline fill="none" stroke="${stroke}" stroke-width="2.2" points="${coords}" /></svg>`;
+    }
+
+    list.innerHTML = (d.answer_bullets || []).map(b => `<li>${linkCitations(b)}</li>`).join('');
+    renderTrace(d.api_calls || [], '/api/longtail/scan?mode=trending');
+  } catch (e) {
+    list.innerHTML = '<li style="color:var(--red)">Agent error: ' + e.message + '</li>';
   }
 }
 

@@ -404,3 +404,218 @@ async def scan_solana_wallet(address: str) -> Dict[str, Any]:
     }
     _WALLET_CACHE[address] = {"ts": now, "payload": payload}
     return payload
+
+
+_PAPER_PORTFOLIO = [
+    {"symbol": "SOL", "name": "Solana", "coin_id": "solana", "amount": 120.0},
+    {"symbol": "RENDER", "name": "Render", "coin_id": "render-token", "amount": 1800.0},
+    {"symbol": "JUP", "name": "Jupiter", "coin_id": "jupiter-exchange-solana", "amount": 9500.0},
+    {"symbol": "BONK", "name": "Bonk", "coin_id": "bonk", "amount": 250_000_000.0},
+    {"symbol": "WIF", "name": "dogwifhat", "coin_id": "dogwifcoin", "amount": 3200.0},
+    {"symbol": "PYTH", "name": "Pyth Network", "coin_id": "pyth-network", "amount": 14000.0},
+]
+
+
+_OPSEC_PATTERNS = (
+    re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"),
+    re.compile(r"\b(?:CG|sk|re|ghp|gho|xoxb|xoxp)[-_][A-Za-z0-9_-]{8,}\b"),
+    re.compile(r"/(?:Users|home|etc|var|tmp)/[^\s\"']+"),
+    re.compile(r"\b(?:127\.0\.0\.1|localhost|\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?\b"),
+    re.compile(r"\b0x[a-fA-F0-9]{48,}\b"),
+)
+
+
+def _opsec_sanitize_public(text: str) -> str:
+    """Public OPSEC filter for Bridge LLM responses: redact emails, keys, paths, and internal hosts."""
+    clean = (text or "").strip()
+    for pat in _OPSEC_PATTERNS:
+        clean = pat.sub("[REDACTED]", clean)
+    return clean
+
+
+async def run_portfolio_market_agent(question: str = "What moved my portfolio today?") -> Dict[str, Any]:
+    """
+    24/7 Portfolio Market Agent powered by live CoinGecko Analyst Pro data + local Ollama LLM ($0 cloud AI).
+    Every number in the brief cites its exact CoinGecko API call ID ([c1], [c2], [c3]).
+    """
+    t_start = time.perf_counter()
+    question = (question or "What moved my portfolio today?").strip()[:280]
+    cg_key = _get_cg_key()
+    headers = {"x-cg-pro-api-key": cg_key, "Accept": "application/json"} if cg_key else {"Accept": "application/json"}
+    api_calls: List[Dict[str, Any]] = []
+
+    ids_csv = ",".join(p["coin_id"] for p in _PAPER_PORTFOLIO)
+    holdings: List[Dict[str, Any]] = []
+    trending_pools: List[Dict[str, Any]] = []
+    trending_coins: List[Dict[str, Any]] = []
+    chart_points: List[float] = []
+
+    async with httpx.AsyncClient(timeout=14.0) as client:
+        # c1: Live prices & 24h changes for paper portfolio
+        p_path = f"/simple/price?ids={ids_csv}&vs_currencies=usd&include_24hr_change=true"
+        t0 = time.perf_counter()
+        try:
+            r1 = await client.get(f"{PRO_API_ROOT}{p_path}", headers=headers)
+            lat1 = int((time.perf_counter() - t0) * 1000)
+            prices = r1.json() if r1.status_code == 200 else {}
+            for item in _PAPER_PORTFOLIO:
+                pdata = prices.get(item["coin_id"]) or {}
+                px = _safe_float(pdata.get("usd"))
+                chg = _safe_float(pdata.get("usd_24h_change"))
+                val = round(px * item["amount"], 2)
+                holdings.append({
+                    "symbol": item["symbol"],
+                    "name": item["name"],
+                    "coin_id": item["coin_id"],
+                    "amount": item["amount"],
+                    "price_usd": round(px, 6),
+                    "value_usd": val,
+                    "change_24h_pct": round(chg, 2),
+                })
+            holdings.sort(key=lambda x: x["value_usd"], reverse=True)
+            api_calls.append({
+                "id": "c1",
+                "tool": "get_paper_portfolio_prices",
+                "method": "GET",
+                "path": p_path,
+                "status": r1.status_code,
+                "latency_ms": lat1,
+                "summary": f"Priced {len(holdings)} paper Solana holdings live via CoinGecko Analyst Pro",
+                "sample": holdings[:4],
+            })
+        except Exception as exc:
+            api_calls.append({"id": "c1", "tool": "get_paper_portfolio_prices", "method": "GET", "path": p_path, "status": 0, "latency_ms": 0, "summary": str(exc), "sample": []})
+
+        # c2: Trending Solana DEX pools (8-gate scored)
+        pool_path = "/onchain/networks/solana/trending_pools"
+        t1 = time.perf_counter()
+        try:
+            r2 = await client.get(f"{PRO_API_ROOT}{pool_path}", headers=headers)
+            lat2 = int((time.perf_counter() - t1) * 1000)
+            raw_p = r2.json().get("data", []) if r2.status_code == 200 else []
+            trending_pools = [evaluate_8_safety_gates(p) for p in raw_p[:8]]
+            api_calls.append({
+                "id": "c2",
+                "tool": "get_solana_trending_pools",
+                "method": "GET",
+                "path": pool_path,
+                "status": r2.status_code,
+                "latency_ms": lat2,
+                "summary": f"Scored {len(trending_pools)} trending Solana DEX pools through 8 anti-rug gates",
+                "sample": [{"name": p["name"], "safety_score": p["safety_score"], "change_24h_pct": p["change_24h_pct"]} for p in trending_pools[:3]],
+            })
+        except Exception as exc:
+            api_calls.append({"id": "c2", "tool": "get_solana_trending_pools", "method": "GET", "path": pool_path, "status": 0, "latency_ms": 0, "summary": str(exc), "sample": []})
+
+        # c3: CoinGecko global trending coins (what's trending that I don't hold)
+        tr_path = "/search/trending"
+        t2 = time.perf_counter()
+        try:
+            r3 = await client.get(f"{PRO_API_ROOT}{tr_path}", headers=headers)
+            lat3 = int((time.perf_counter() - t2) * 1000)
+            held_ids = {h["coin_id"] for h in holdings}
+            if r3.status_code == 200:
+                for entry in (r3.json().get("coins") or [])[:10]:
+                    it = entry.get("item") or {}
+                    cid = it.get("id") or ""
+                    if cid and cid not in held_ids:
+                        trending_coins.append({
+                            "symbol": str(it.get("symbol") or "").upper(),
+                            "name": it.get("name") or "",
+                            "coin_id": cid,
+                            "rank": it.get("market_cap_rank"),
+                        })
+            api_calls.append({
+                "id": "c3",
+                "tool": "get_trending_not_held",
+                "method": "GET",
+                "path": tr_path,
+                "status": r3.status_code,
+                "latency_ms": lat3,
+                "summary": f"Found {len(trending_coins)} trending CoinGecko coins not in paper portfolio",
+                "sample": trending_coins[:4],
+            })
+        except Exception as exc:
+            api_calls.append({"id": "c3", "tool": "get_trending_not_held", "method": "GET", "path": tr_path, "status": 0, "latency_ms": 0, "summary": str(exc), "sample": []})
+
+        # c4: 24h SOL chart for portfolio sparkline
+        ch_path = "/coins/solana/market_chart?vs_currency=usd&days=1"
+        t3 = time.perf_counter()
+        try:
+            r4 = await client.get(f"{PRO_API_ROOT}{ch_path}", headers=headers)
+            lat4 = int((time.perf_counter() - t3) * 1000)
+            if r4.status_code == 200:
+                raw_pts = r4.json().get("prices") or []
+                step = max(1, len(raw_pts) // 40)
+                chart_points = [round(float(p[1]), 4) for p in raw_pts[::step] if len(p) >= 2]
+            api_calls.append({
+                "id": "c4",
+                "tool": "get_portfolio_chart",
+                "method": "GET",
+                "path": ch_path,
+                "status": r4.status_code,
+                "latency_ms": lat4,
+                "summary": f"Loaded {len(chart_points)} 24h price points for portfolio sparkline",
+                "sample": {"points": len(chart_points), "first": chart_points[0] if chart_points else None, "last": chart_points[-1] if chart_points else None},
+            })
+        except Exception:
+            pass
+
+    total_usd = round(sum(h["value_usd"] for h in holdings), 2)
+    weighted_24h = round(sum(h["value_usd"] * h["change_24h_pct"] for h in holdings) / total_usd, 2) if total_usd > 0 else 0.0
+    top_mover = max(holdings, key=lambda x: abs(x["change_24h_pct"])) if holdings else None
+    top_pool = trending_pools[0] if trending_pools else None
+
+    # Grounded local Ollama LLM brief ($0 cloud AI) with deterministic fallback
+    llm_engine = "deterministic-grounded"
+    answer_lines: List[str] = []
+    prompt = (
+        f"You are Arcanum Market Agent. Answer the user's question concisely in 3 bullet points using ONLY the verified CoinGecko data below. "
+        f"Cite [c1] after portfolio figures, [c2] after Solana pool figures, and [c3] after trending coin names. Never invent numbers.\n"
+        f"Question: {question}\n"
+        f"Portfolio [c1]: total=${total_usd:,.2f}, 24h={weighted_24h:+.2f}%, holdings={holdings}\n"
+        f"Trending Solana Pools [c2]: {[{'name': p['name'], 'score': p['safety_score'], 'chg24h': p['change_24h_pct'], 'liq': p['liquidity_usd']} for p in trending_pools[:4]]}\n"
+        f"Trending Not Held [c3]: {trending_coins[:5]}\n"
+    )
+    ollama_url = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
+    ollama_model = os.getenv("ARCANUM_BRIDGE_MODEL", "qwen2.5:3b")
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as llm_client:
+            lr = await llm_client.post(
+                f"{ollama_url}/api/generate",
+                json={"model": ollama_model, "prompt": prompt, "stream": False, "options": {"temperature": 0.2, "num_predict": 220}},
+            )
+            if lr.status_code == 200:
+                txt = (lr.json().get("response") or "").strip()
+                if txt:
+                    answer_lines = [_opsec_sanitize_public(ln.lstrip("-•* ").strip()) for ln in txt.splitlines() if ln.strip()]
+                    llm_engine = f"twilightreign-bridge/{ollama_model} (OPSEC-filtered)"
+    except Exception:
+        pass
+
+    if not answer_lines:
+        answer_lines = [
+            f"Paper portfolio totals ${total_usd:,.2f} ({weighted_24h:+.2f}% 24h weighted) across {len(holdings)} Solana tokens [c1].",
+            f"Biggest portfolio mover: {top_mover['symbol']} ({top_mover['change_24h_pct']:+.2f}% 24h, ${top_mover['value_usd']:,.2f} held) [c1]." if top_mover else "No portfolio movers available [c1].",
+            f"Top Solana DEX pool: {top_pool['name']} (score {top_pool['safety_score']}%, {top_pool['change_24h_pct']:+.2f}% 24h) [c2]; trending not held: {', '.join(c['symbol'] for c in trending_coins[:4])} [c3]." if top_pool else "No trending pools returned [c2].",
+        ]
+
+    return {
+        "ok": True,
+        "attribution": ATTRIBUTION,
+        "data_source": "coingecko-analyst-pro",
+        "llm_engine": llm_engine,
+        "scanned_at": _utc_now_iso(),
+        "run_time_s": round(time.perf_counter() - t_start, 2),
+        "question": question,
+        "portfolio": {
+            "label": "Arcanum Paper Vault (Solana)",
+            "total_usd": total_usd,
+            "change_24h_pct": weighted_24h,
+            "holdings": holdings,
+            "chart_points": chart_points,
+        },
+        "trending_not_held": trending_coins[:6],
+        "answer_bullets": answer_lines[:5],
+        "api_calls": api_calls,
+    }
