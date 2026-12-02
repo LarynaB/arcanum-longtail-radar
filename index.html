@@ -37,6 +37,10 @@
   .stat { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; text-align:center; }
   .stat b { display:block; font-size:24px; color:#fff; }
   .stat span { font-size:12px; color:var(--muted); }
+  .charts-grid { display:grid; grid-template-columns:1fr 1.6fr; gap:14px; margin-bottom:16px; }
+  @media (max-width:860px) { .charts-grid { grid-template-columns:1fr; } }
+  .chart-card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+  .chart-card h3 { margin:0 0 10px; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); display:flex; justify-content:space-between; }
 
   .brief { background:linear-gradient(135deg, rgba(56,189,248,.08), rgba(15,23,42,.95)); border:1px solid rgba(56,189,248,.3); border-radius:14px; padding:14px 18px; margin-bottom:16px; }
   .brief-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:var(--accent); margin-bottom:8px; }
@@ -144,6 +148,17 @@
     <div id="radar-brief" class="brief">
       <div class="brief-head"><span>⚡ Deterministic Agent Brief (Click any cited number to inspect API call)</span><span id="brief-mode">TRENDING</span></div>
       <ul id="radar-brief-list"><li>Scanning live Solana pools via CoinGecko API...</li></ul>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <h3><span>8-Gate Risk Breakdown</span><span id="chart-verdict-sub">—</span></h3>
+        <div id="chart-verdict"></div>
+      </div>
+      <div class="chart-card">
+        <h3><span>Top 8 Pools — Liquidity vs 24h Volume</span><span>USD (log-scaled bars)</span></h3>
+        <div id="chart-liqvol"></div>
+      </div>
     </div>
 
     <div class="controls">
@@ -314,10 +329,53 @@ async function loadMode(mode) {
     `;
 
     renderTrace(d.api_calls || [], '/api/longtail/scan?mode=' + mode);
+    renderRadarCharts(d);
     renderTable();
   } catch (e) {
     tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red);">Error loading pools: ' + e.message + '</td></tr>';
   }
+}
+
+function renderRadarCharts(d) {
+  const total = Math.max(1, d.total_scanned || 1);
+  const safe = d.safe_alpha_count || 0;
+  const watch = d.watchlist_count || 0;
+  const rug = d.high_risk_count || 0;
+  const pSafe = Math.round((safe / total) * 100);
+  const pWatch = Math.round((watch / total) * 100);
+  const pRug = Math.max(0, 100 - pSafe - pWatch);
+  document.getElementById('chart-verdict-sub').textContent = `${pSafe}% Safe`;
+
+  document.getElementById('chart-verdict').innerHTML = `
+    <div style="display:flex;height:18px;border-radius:999px;overflow:hidden;background:#070c17;border:1px solid var(--border);margin:8px 0 14px;">
+      <div style="width:${pSafe}%;background:var(--green);" title="Safe Alpha: ${safe}"></div>
+      <div style="width:${pWatch}%;background:var(--amber);" title="Watchlist: ${watch}"></div>
+      <div style="width:${pRug}%;background:var(--red);" title="High Risk: ${rug}"></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:12px;">
+      <div style="background:#070c17;padding:8px;border-radius:8px;border:1px solid rgba(52,211,153,.3);"><b style="color:var(--green);font-size:16px;display:block;">${safe} (${pSafe}%)</b>Safe Alpha</div>
+      <div style="background:#070c17;padding:8px;border-radius:8px;border:1px solid rgba(251,191,36,.3);"><b style="color:var(--amber);font-size:16px;display:block;">${watch} (${pWatch}%)</b>Watchlist</div>
+      <div style="background:#070c17;padding:8px;border-radius:8px;border:1px solid rgba(248,113,113,.3);"><b style="color:var(--red);font-size:16px;display:block;">${rug} (${pRug}%)</b>High Risk</div>
+    </div>
+  `;
+
+  const top8 = (d.pools || []).slice(0, 8);
+  const maxVal = Math.max(1, ...top8.map(p => Math.max(p.liquidity_usd || 0, p.volume_24h_usd || 0)));
+  const logMax = Math.log10(maxVal + 10);
+  document.getElementById('chart-liqvol').innerHTML = top8.map(p => {
+    const lPct = Math.min(100, Math.round((Math.log10((p.liquidity_usd || 0) + 10) / logMax) * 100));
+    const vPct = Math.min(100, Math.round((Math.log10((p.volume_24h_usd || 0) + 10) / logMax) * 100));
+    return `
+      <div style="display:grid;grid-template-columns:110px 1fr 78px;gap:8px;align-items:center;margin:5px 0;font-size:11.5px;">
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;" title="${p.name}">${p.name}</span>
+        <div>
+          <div style="height:6px;background:#070c17;border-radius:999px;overflow:hidden;margin-bottom:3px;"><div style="width:${lPct}%;height:100%;background:var(--accent);"></div></div>
+          <div style="height:6px;background:#070c17;border-radius:999px;overflow:hidden;"><div style="width:${vPct}%;height:100%;background:var(--green);"></div></div>
+        </div>
+        <span style="text-align:right;color:var(--muted);font-size:11px;">${fmtUsd(p.liquidity_usd)}</span>
+      </div>
+    `;
+  }).join('') + `<div style="display:flex;gap:14px;margin-top:8px;font-size:11px;color:var(--muted);"><span><i style="display:inline-block;width:9px;height:9px;background:var(--accent);border-radius:2px;margin-right:4px;"></i>Liquidity</span><span><i style="display:inline-block;width:9px;height:9px;background:var(--green);border-radius:2px;margin-right:4px;"></i>24h Volume</span></div>`;
 }
 
 function setVerdictFilter(v, btn) {
