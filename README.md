@@ -31,7 +31,7 @@ python3 -c "import asyncio; from radar import scan_solana_longtail; print(asynci
 ```
 
 ## Screenshots & Demo Video
-- Demo video (<= 3 min): _Coming soon_
+- **Demo video (<= 3 min)**: https://youtu.be/CSDAONglts4
 
 ### 1. Long-Tail Pool Radar (Live CoinGecko Analyst Pro + 8-Gate Anti-Rug Inspector)
 ![Long-Tail Pool Radar](screenshots/01_pool_radar.png)
