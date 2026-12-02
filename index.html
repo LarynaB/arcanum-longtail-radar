@@ -3,102 +3,366 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arcanum Long-Tail Radar — Solana Anti-Rug Agent | Data by CoinGecko API</title>
+<title>Arcanum Long-Tail Radar — Solana Anti-Rug & Wallet Intel | Data by CoinGecko API</title>
 <style>
-  :root { --bg:#070b14; --panel:#0f172a; --border:#1e293b; --accent:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#f87171; --text:#e2e8f0; --muted:#94a3b8; }
+  :root {
+    --bg:#060a13; --panel:#0d1526; --panel-2:#111c33; --border:#1e293b;
+    --accent:#38bdf8; --green:#34d399; --amber:#fbbf24; --red:#f87171;
+    --cg:#8dc63f; --text:#e2e8f0; --muted:#94a3b8;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
-  .wrap { max-width:1120px; margin:0 auto; padding:24px 20px 60px; }
-  .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:24px; }
-  .home-btn { background:var(--accent); color:#020617; font:700 13px -apple-system,Segoe UI,sans-serif; padding:8px 14px; border-radius:999px; text-decoration:none; }
-  .cg-badge { font-size:12.5px; font-weight:700; color:#8dc63f; border:1px solid rgba(141,198,63,.4); background:rgba(141,198,63,.1); padding:5px 12px; border-radius:999px; text-decoration:none; }
-  h1 { font-size:36px; margin:0 0 8px; color:#fff; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:radial-gradient(circle at 15% -10%, rgba(56,189,248,.12), transparent 45%), var(--bg); color:var(--text); line-height:1.55; }
+  .wrap { max-width:1180px; margin:0 auto; padding:22px 20px 64px; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:20px; }
+  .topbar-right { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .home-btn { background:var(--accent); color:#020617; font:700 13px -apple-system,Segoe UI,sans-serif; padding:7px 14px; border-radius:999px; text-decoration:none; }
+  .cg-badge { font-size:12px; font-weight:700; color:var(--cg); border:1px solid rgba(141,198,63,.45); background:rgba(141,198,63,.1); padding:5px 12px; border-radius:999px; text-decoration:none; }
+  .src-badge { font-size:11.5px; font-weight:700; padding:5px 11px; border-radius:999px; border:1px solid var(--border); background:var(--panel); color:var(--muted); display:inline-flex; align-items:center; gap:6px; }
+  .src-badge.pro { color:var(--green); border-color:rgba(52,211,153,.4); background:rgba(52,211,153,.1); }
+  .dot { width:7px; height:7px; border-radius:50%; background:currentColor; display:inline-block; }
+
+  h1 { font-size:34px; margin:0 0 6px; color:#fff; letter-spacing:-.02em; }
   h1 span { color:var(--accent); }
-  .sub { color:var(--muted); margin:0 0 22px; max-width:780px; }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:20px; }
+  .sub { color:var(--muted); margin:0 0 18px; max-width:820px; font-size:14.5px; }
+
+  .tabs { display:flex; gap:8px; margin-bottom:18px; border-bottom:1px solid var(--border); padding-bottom:12px; flex-wrap:wrap; align-items:center; }
+  .tab-btn { background:var(--panel); color:var(--muted); border:1px solid var(--border); border-radius:10px; padding:9px 16px; font-weight:700; font-size:13.5px; cursor:pointer; }
+  .tab-btn.active { background:var(--accent); color:#020617; border-color:var(--accent); }
+  .tabs-right { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .mini-btn { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 12px; font-size:12px; font-weight:700; cursor:pointer; }
+  .mini-btn:hover { border-color:var(--accent); }
+  .mini-btn.on { border-color:var(--green); color:var(--green); background:rgba(52,211,153,.08); }
+
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
   .stat { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; text-align:center; }
   .stat b { display:block; font-size:24px; color:#fff; }
-  .stat span { font-size:12.5px; color:var(--muted); }
-  .controls { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
-  button { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:9px 16px; font-weight:700; font-size:13.5px; cursor:pointer; }
+  .stat span { font-size:12px; color:var(--muted); }
+
+  .brief { background:linear-gradient(135deg, rgba(56,189,248,.08), rgba(15,23,42,.95)); border:1px solid rgba(56,189,248,.3); border-radius:14px; padding:14px 18px; margin-bottom:16px; }
+  .brief-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:var(--accent); margin-bottom:8px; }
+  .brief ul { margin:0; padding-left:18px; font-size:13.5px; }
+  .brief li { margin:4px 0; }
+  .cite { display:inline-block; background:rgba(56,189,248,.16); color:var(--accent); border:1px dashed rgba(56,189,248,.6); border-radius:6px; padding:0 6px; font-weight:800; font-size:12.5px; cursor:pointer; text-decoration:none; }
+  .cite:hover { background:rgba(56,189,248,.3); }
+
+  .controls { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  button { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 14px; font-weight:700; font-size:13px; cursor:pointer; }
   button.active { background:var(--accent); color:#020617; border-color:var(--accent); }
+  .pill-filter { padding:6px 12px; border-radius:999px; font-size:12px; }
+  .search-input { background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:8px 12px; font-size:13px; min-width:210px; margin-left:auto; }
+  .search-input:focus { outline:none; border-color:var(--accent); }
+
   .table-wrap { overflow-x:auto; background:var(--panel); border:1px solid var(--border); border-radius:14px; }
   table { width:100%; border-collapse:collapse; font-size:13.5px; }
-  th, td { padding:12px 14px; text-align:left; border-bottom:1px solid var(--border); }
-  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
-  .pill { display:inline-block; font-size:11.5px; font-weight:800; padding:3px 9px; border-radius:999px; }
+  th, td { padding:11px 14px; text-align:left; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; user-select:none; }
+  th.sortable { cursor:pointer; }
+  th.sortable:hover { color:var(--accent); }
+  tr.pool-row { cursor:pointer; transition:background .15s; }
+  tr.pool-row:hover { background:rgba(56,189,248,.06); }
+  tr.detail-row { display:none; background:#091020; }
+  tr.detail-row.open { display:table-row; }
+
+  .pill { display:inline-block; font-size:11px; font-weight:800; padding:3px 9px; border-radius:999px; }
   .SAFE_ALPHA { background:rgba(52,211,153,.15); color:var(--green); border:1px solid rgba(52,211,153,.4); }
   .WATCHLIST { background:rgba(251,191,36,.15); color:var(--amber); border:1px solid rgba(251,191,36,.4); }
   .HIGH_RISK_RUG { background:rgba(248,113,113,.15); color:var(--red); border:1px solid rgba(248,113,113,.4); }
   .pos { color:var(--green); font-weight:700; }
   .neg { color:var(--red); font-weight:700; }
-  footer { margin-top:32px; text-align:center; color:var(--muted); font-size:13px; }
-  footer a { color:#8dc63f; text-decoration:none; font-weight:700; }
+
+  .gates-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:8px; margin:10px 0; }
+  .gate-chip { font-size:11.5px; font-weight:700; padding:6px 10px; border-radius:8px; border:1px solid var(--border); }
+  .gate-pass { background:rgba(52,211,153,.1); color:var(--green); border-color:rgba(52,211,153,.35); }
+  .gate-fail { background:rgba(248,113,113,.1); color:var(--red); border-color:rgba(248,113,113,.35); }
+  .detail-meta { display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:12.5px; color:var(--muted); margin-top:8px; }
+  .detail-meta a { color:var(--accent); text-decoration:none; font-weight:700; }
+  .ratio-bar { width:110px; height:7px; background:rgba(248,113,113,.5); border-radius:999px; overflow:hidden; display:inline-block; vertical-align:middle; margin:0 6px; }
+  .ratio-fill { height:100%; background:var(--green); }
+
+  .trace-box { margin-top:20px; background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+  .trace-title { font-size:12px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin-bottom:10px; display:flex; justify-content:space-between; }
+  .call-card { border:1px solid var(--border); border-radius:10px; margin-bottom:8px; background:var(--panel-2); overflow:hidden; }
+  .call-head { display:flex; align-items:center; gap:10px; padding:9px 12px; cursor:pointer; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; flex-wrap:wrap; }
+  .call-id { background:rgba(56,189,248,.18); color:var(--accent); font-weight:800; padding:2px 7px; border-radius:6px; }
+  .call-method { color:var(--green); font-weight:800; }
+  .call-path { color:var(--text); word-break:break-all; }
+  .call-meta { margin-left:auto; color:var(--muted); }
+  .call-body { display:none; padding:10px 12px; border-top:1px solid var(--border); background:#070c17; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:11.5px; color:#cbd5e1; overflow-x:auto; }
+  .call-card.open .call-body { display:block; }
+
+  .wallet-bar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; }
+  .wallet-input { flex:1; min-width:260px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:13px; }
+  .wallet-grid { display:grid; grid-template-columns:1.2fr 1fr; gap:14px; }
+  @media (max-width:860px) { .wallet-grid { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:14px 16px; }
+  .card h3 { margin:0 0 10px; font-size:14px; color:#fff; }
+  .news-item { border-bottom:1px solid var(--border); padding:10px 0; }
+  .news-item:last-child { border-bottom:none; }
+  .news-item a { color:#fff; text-decoration:none; font-weight:700; font-size:13.5px; }
+  .news-item a:hover { color:var(--accent); }
+  .news-meta { font-size:11.5px; color:var(--muted); margin-top:4px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .coin-tag { background:rgba(52,211,153,.14); color:var(--green); border:1px solid rgba(52,211,153,.35); border-radius:999px; padding:1px 7px; font-size:11px; font-weight:800; }
+
+  .hidden { display:none !important; }
+  footer { margin-top:34px; text-align:center; color:var(--muted); font-size:12.5px; }
+  footer a { color:var(--cg); text-decoration:none; font-weight:700; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="topbar">
     <a href="/overview" class="home-btn">&larr; Return Home</a>
-    <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-badge">🦎 Data by CoinGecko API</a>
+    <div class="topbar-right">
+      <span id="src-badge" class="src-badge"><span class="dot"></span><span id="src-text">Connecting...</span></span>
+      <span id="ts-badge" class="src-badge">UTC —</span>
+      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-badge">🦎 Data by CoinGecko API</a>
+    </div>
   </div>
 
   <h1>🦎 Arcanum <span>Long-Tail Radar</span></h1>
-  <p class="sub">Real-time Solana long-tail DEX pool scanner powered by CoinGecko Onchain data + 8 deterministic anti-rug safety gates (liquidity floor, FDV/liquidity sanity, buy/sell balance, wash-trade &amp; parabolic trap filters).</p>
+  <p class="sub">Zero-LLM deterministic Solana DEX anti-rug scanner &amp; wallet news intelligence powered live by CoinGecko Analyst Pro API — with verifiable per-call provenance.</p>
 
-  <div class="stats">
-    <div class="stat"><b id="s-total">—</b><span>Solana Pools Scanned</span></div>
-    <div class="stat"><b id="s-safe" style="color:var(--green)">—</b><span>Safe Alpha (7–8/8 Gates)</span></div>
-    <div class="stat"><b id="s-watch" style="color:var(--amber)">—</b><span>Watchlist (5–6/8 Gates)</span></div>
-    <div class="stat"><b id="s-rug" style="color:var(--red)">—</b><span>High Risk / Rug (&lt;5/8)</span></div>
+  <div class="tabs">
+    <button id="tab-radar" class="tab-btn active" onclick="switchTab('radar')">📡 Long-Tail Pool Radar</button>
+    <button id="tab-wallet" class="tab-btn" onclick="switchTab('wallet')">👛 Solana Wallet &amp; News Intel</button>
+    <div class="tabs-right">
+      <button id="btn-autopoll" class="mini-btn" onclick="toggleAutoPoll()">⏱ Auto-Poll 45s: OFF</button>
+      <button class="mini-btn" onclick="refreshActive()">↻ Refresh</button>
+      <button class="mini-btn" onclick="copyJson()">📋 Copy Agent JSON</button>
+    </div>
   </div>
 
-  <div class="controls">
-    <button id="btn-trending" class="active" onclick="loadMode('trending')">🔥 Trending Solana Pools</button>
-    <button id="btn-new" onclick="loadMode('new')">🆕 Newly Launched Long-Tail Pools</button>
-    <a href="/api/longtail/scan?mode=trending" target="_blank" style="margin-left:auto;color:var(--accent);font-size:13px;font-weight:600;text-decoration:none;">Agent JSON API &rarr;</a>
-  </div>
+  <!-- TAB 1: POOL RADAR -->
+  <section id="view-radar">
+    <div class="stats">
+      <div class="stat"><b id="s-total">—</b><span>Solana Pools Scanned</span></div>
+      <div class="stat"><b id="s-safe" style="color:var(--green)">—</b><span>Safe Alpha (7–8/8 Gates)</span></div>
+      <div class="stat"><b id="s-watch" style="color:var(--amber)">—</b><span>Watchlist (5–6/8 Gates)</span></div>
+      <div class="stat"><b id="s-rug" style="color:var(--red)">—</b><span>High Risk / Rug (&lt;5/8)</span></div>
+    </div>
 
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          <th>Pool</th>
-          <th>Verdict</th>
-          <th>8-Gate Score</th>
-          <th>Liquidity</th>
-          <th>24h Volume</th>
-          <th>24h Change</th>
-          <th>Buys / Sells</th>
-        </tr>
-      </thead>
-      <tbody id="rows">
-        <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>
-      </tbody>
-    </table>
+    <div id="radar-brief" class="brief">
+      <div class="brief-head"><span>⚡ Deterministic Agent Brief (Click any cited number to inspect API call)</span><span id="brief-mode">TRENDING</span></div>
+      <ul id="radar-brief-list"><li>Scanning live Solana pools via CoinGecko API...</li></ul>
+    </div>
+
+    <div class="controls">
+      <button id="btn-trending" class="active" onclick="loadMode('trending')">🔥 Trending Solana Pools</button>
+      <button id="btn-new" onclick="loadMode('new')">🆕 Newly Launched Pools</button>
+      <button class="pill-filter active" data-verdict="ALL" onclick="setVerdictFilter('ALL', this)">All</button>
+      <button class="pill-filter" data-verdict="SAFE_ALPHA" onclick="setVerdictFilter('SAFE_ALPHA', this)">Safe Alpha</button>
+      <button class="pill-filter" data-verdict="WATCHLIST" onclick="setVerdictFilter('WATCHLIST', this)">Watchlist</button>
+      <button class="pill-filter" data-verdict="HIGH_RISK_RUG" onclick="setVerdictFilter('HIGH_RISK_RUG', this)">High Risk</button>
+      <input id="search-box" class="search-input" type="text" placeholder="Filter by token or pool address..." oninput="renderTable()">
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Pool (click row for 8 gates)</th>
+            <th>Verdict</th>
+            <th class="sortable" onclick="setSort('safety_score')">8-Gate Score ↕</th>
+            <th class="sortable" onclick="setSort('liquidity_usd')">Liquidity ↕</th>
+            <th class="sortable" onclick="setSort('volume_24h_usd')">24h Volume ↕</th>
+            <th class="sortable" onclick="setSort('change_24h_pct')">24h Change ↕</th>
+            <th>Buys / Sells</th>
+          </tr>
+        </thead>
+        <tbody id="rows">
+          <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB 2: WALLET & NEWS INTEL -->
+  <section id="view-wallet" class="hidden">
+    <div class="wallet-bar">
+      <input id="wallet-addr" class="wallet-input" type="text" value="AVPKzX2QZ8E23SWR728yhMTnnqr9UjAZdgemfaE3qHg5" placeholder="Enter any Solana wallet address (base58)...">
+      <button class="active" onclick="loadWallet()">🔍 Scan Wallet + News</button>
+    </div>
+
+    <div id="wallet-brief" class="brief">
+      <div class="brief-head"><span>⚡ Wallet &amp; News Provenance Brief</span><span>/onchain/wallets + /news</span></div>
+      <ul id="wallet-brief-list"><li>Click <b>Scan Wallet + News</b> to price all Solana holdings and match CoinGecko headlines by <code>related_coin_ids</code>.</li></ul>
+    </div>
+
+    <div class="wallet-grid">
+      <div class="card">
+        <h3>Solana Holdings (<span id="w-total">—</span>)</h3>
+        <div id="w-holdings" style="font-size:13px;color:var(--muted);">No wallet scanned yet.</div>
+      </div>
+      <div class="card">
+        <h3>Headlines Linked to Holdings (<span id="w-news-count">0</span>)</h3>
+        <div id="w-news" style="font-size:13px;color:var(--muted);">No headlines scanned yet.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VERIFIABLE API CALL TRACE -->
+  <div id="trace-box" class="trace-box">
+    <div class="trace-title">
+      <span>🧾 Verifiable CoinGecko API Call Trace (Click any call to inspect live response)</span>
+      <a id="raw-api-link" href="/api/longtail/scan?mode=trending" target="_blank" style="color:var(--accent);text-decoration:none;">Raw Agent JSON &rarr;</a>
+    </div>
+    <div id="trace-list"><div style="font-size:12.5px;color:var(--muted);">Waiting for first API call...</div></div>
   </div>
 
   <footer>
-    Arcanum Fleet · CoinGecko API × Superteam Solana "Long Tail" Hackathon · <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a>
+    Arcanum Fleet · CoinGecko API × Superteam Solana "Long Tail" Hackathon · <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">Data by CoinGecko API</a> · Information only, not financial advice.
   </footer>
 </div>
 
 <script>
 const fmtUsd = (n) => '$' + Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const GATE_LABELS = {
+  G1_liquidity_floor: 'G1 Liquidity ≥ $15K',
+  G2_volume_activity: 'G2 24h Vol ≥ $10K',
+  G3_fdv_to_liq_sanity: 'G3 FDV/Liq ≤ 150x',
+  G4_buy_sell_balance: 'G4 Buy Ratio 35–85%',
+  G5_tx_participation: 'G5 24h Txs ≥ 25',
+  G6_no_extreme_dump: 'G6 24h Chg > -45%',
+  G7_no_parabolic_trap: 'G7 1h Chg < +120%',
+  G8_active_1h_flow: 'G8 1h Vol ≥ $500'
+};
+
+let activeTab = 'radar';
+let currentMode = 'trending';
+let verdictFilter = 'ALL';
+let sortKey = 'safety_score';
+let sortDir = -1;
+let lastPayload = null;
+let autoPollTimer = null;
+
+function switchTab(tab) {
+  activeTab = tab;
+  document.getElementById('tab-radar').classList.toggle('active', tab === 'radar');
+  document.getElementById('tab-wallet').classList.toggle('active', tab === 'wallet');
+  document.getElementById('view-radar').classList.toggle('hidden', tab !== 'radar');
+  document.getElementById('view-wallet').classList.toggle('hidden', tab !== 'wallet');
+  if (tab === 'wallet' && document.getElementById('w-holdings').textContent.includes('No wallet')) {
+    loadWallet();
+  }
+}
+
+function updateTelemetry(d) {
+  const badge = document.getElementById('src-badge');
+  const src = d.data_source || 'coingecko-onchain-public';
+  badge.classList.toggle('pro', src.includes('pro'));
+  document.getElementById('src-text').textContent = src;
+  document.getElementById('ts-badge').textContent = 'UTC ' + (d.scanned_at ? d.scanned_at.slice(11, 19) : new Date().toISOString().slice(11, 19));
+}
+
+function renderTrace(calls, rawHref) {
+  if (rawHref) document.getElementById('raw-api-link').href = rawHref;
+  const list = document.getElementById('trace-list');
+  if (!calls || !calls.length) {
+    list.innerHTML = '<div style="font-size:12.5px;color:var(--muted);">No API calls recorded.</div>';
+    return;
+  }
+  list.innerHTML = calls.map(c => `
+    <div class="call-card" id="call-${c.id}">
+      <div class="call-head" onclick="this.parentElement.classList.toggle('open')">
+        <span class="call-id">${c.id}</span>
+        <span class="call-method">${c.method}</span>
+        <span class="call-path">${c.path}</span>
+        <span class="call-meta">${c.status} · ${c.latency_ms} ms</span>
+      </div>
+      <div class="call-body">
+        <div style="color:var(--accent);margin-bottom:6px;">// ${c.tool}: ${c.summary}</div>
+        <pre style="margin:0;">${JSON.stringify(c.sample, null, 2)}</pre>
+      </div>
+    </div>
+  `).join('');
+}
+
+function jumpToCall(id) {
+  const el = document.getElementById('call-' + id);
+  if (!el) return;
+  el.classList.add('open');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function cite(val, callId) {
+  return `<span class="cite" onclick="jumpToCall('${callId}')" title="Inspect API call ${callId}">${val}</span>`;
+}
+
 async function loadMode(mode) {
+  currentMode = mode;
   document.getElementById('btn-trending').classList.toggle('active', mode === 'trending');
   document.getElementById('btn-new').classList.toggle('active', mode === 'new');
+  document.getElementById('brief-mode').textContent = mode.toUpperCase();
   const tbody = document.getElementById('rows');
   tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>';
   try {
     const r = await fetch('/api/longtail/scan?mode=' + mode);
     const d = await r.json();
+    lastPayload = d;
+    updateTelemetry(d);
     document.getElementById('s-total').textContent = d.total_scanned;
     document.getElementById('s-safe').textContent = d.safe_alpha_count;
     document.getElementById('s-watch').textContent = d.watchlist_count;
     document.getElementById('s-rug').textContent = d.high_risk_count;
-    tbody.innerHTML = (d.pools || []).map(p => `
-      <tr>
+
+    const cid = d.primary_call_id || 'c1';
+    const top = d.top_pool;
+    document.getElementById('radar-brief-list').innerHTML = `
+      <li>Scanned ${cite(d.total_scanned + ' Solana pools', cid)} (${mode}) with combined liquidity of ${cite(fmtUsd(d.total_liquidity_usd), cid)}.</li>
+      <li>Deterministic 8-gate filter flagged ${cite(d.safe_alpha_count + ' Safe Alpha', cid)}, ${cite(d.watchlist_count + ' Watchlist', cid)}, and ${cite(d.high_risk_count + ' High Risk / Rug', cid)}.</li>
+      <li>${top ? `Top-ranked pool: <b>${top.name}</b> at ${cite(top.safety_score + '% score', cid)} with ${cite(fmtUsd(top.liquidity_usd) + ' liquidity', cid)} (${top.verdict.replaceAll('_', ' ')}).` : 'No pools returned.'}</li>
+    `;
+
+    renderTrace(d.api_calls || [], '/api/longtail/scan?mode=' + mode);
+    renderTable();
+  } catch (e) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red);">Error loading pools: ' + e.message + '</td></tr>';
+  }
+}
+
+function setVerdictFilter(v, btn) {
+  verdictFilter = v;
+  document.querySelectorAll('.pill-filter').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  renderTable();
+}
+
+function setSort(key) {
+  if (sortKey === key) sortDir *= -1;
+  else { sortKey = key; sortDir = -1; }
+  renderTable();
+}
+
+function copyText(txt, btn) {
+  navigator.clipboard.writeText(txt);
+  const orig = btn.textContent;
+  btn.textContent = 'Copied!';
+  setTimeout(() => btn.textContent = orig, 1200);
+}
+
+function renderTable() {
+  const tbody = document.getElementById('rows');
+  if (!lastPayload || !lastPayload.pools) return;
+  const q = (document.getElementById('search-box').value || '').trim().toLowerCase();
+  let pools = lastPayload.pools.filter(p => {
+    if (verdictFilter !== 'ALL' && p.verdict !== verdictFilter) return false;
+    if (q && !p.name.toLowerCase().includes(q) && !p.pool_address.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  pools.sort((a, b) => ((a[sortKey] || 0) - (b[sortKey] || 0)) * sortDir);
+
+  if (!pools.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">No pools match your current filter.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = pools.map((p, idx) => {
+    const buyPct = Math.round((p.buy_ratio || 0) * 100);
+    const gateChips = Object.entries(p.gates || {}).map(([k, pass]) =>
+      `<div class="gate-chip ${pass ? 'gate-pass' : 'gate-fail'}">${pass ? '✓' : '✕'} ${GATE_LABELS[k] || k}</div>`
+    ).join('');
+    return `
+      <tr class="pool-row" onclick="document.getElementById('det-${idx}').classList.toggle('open')">
         <td><b>${p.name}</b><br><span style="font-size:11.5px;color:var(--muted)">${p.pool_address.slice(0,8)}...${p.pool_address.slice(-6)}</span></td>
         <td><span class="pill ${p.verdict}">${p.verdict.replaceAll('_',' ')}</span></td>
         <td><b>${p.safety_score}%</b> (${p.gates_passed}/8)</td>
@@ -107,11 +371,93 @@ async function loadMode(mode) {
         <td class="${p.change_24h_pct >= 0 ? 'pos' : 'neg'}">${p.change_24h_pct >= 0 ? '+' : ''}${p.change_24h_pct}%</td>
         <td>${p.buys_24h} / ${p.sells_24h}</td>
       </tr>
-    `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--muted);">No pools returned.</td></tr>';
+      <tr class="detail-row" id="det-${idx}">
+        <td colspan="7">
+          <div style="font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;">8-Gate Anti-Rug Inspector — ${p.name}</div>
+          <div class="gates-grid">${gateChips}</div>
+          <div class="detail-meta">
+            <span>FDV/Liq: <b>${p.fdv_to_liq || '—'}x</b></span>
+            <span>1h Change: <b class="${p.change_1h_pct >= 0 ? 'pos' : 'neg'}">${p.change_1h_pct >= 0 ? '+' : ''}${p.change_1h_pct}%</b></span>
+            <span>Buy Ratio: <b>${buyPct}%</b><span class="ratio-bar"><span class="ratio-fill" style="width:${buyPct}%"></span></span></span>
+            <button class="mini-btn" onclick="event.stopPropagation();copyText('${p.pool_address}', this)">Copy Pool Address</button>
+            <a href="https://www.geckoterminal.com/solana/pools/${p.pool_address}" target="_blank" rel="noopener" onclick="event.stopPropagation()">GeckoTerminal &nearr;</a>
+            <a href="https://solscan.io/account/${p.pool_address}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Solscan &nearr;</a>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+async function loadWallet() {
+  const addr = document.getElementById('wallet-addr').value.trim();
+  const hBox = document.getElementById('w-holdings');
+  const nBox = document.getElementById('w-news');
+  hBox.innerHTML = 'Loading Solana wallet balances via CoinGecko Analyst Pro...';
+  nBox.innerHTML = 'Matching CoinGecko news to wallet coin IDs...';
+  try {
+    const r = await fetch('/api/longtail/wallet?address=' + encodeURIComponent(addr));
+    const d = await r.json();
+    if (!d.ok) {
+      hBox.innerHTML = '<span style="color:var(--red)">' + (d.error || 'Wallet scan failed') + '</span>';
+      nBox.innerHTML = '—';
+      return;
+    }
+    lastPayload = d;
+    updateTelemetry(d);
+    document.getElementById('w-total').textContent = fmtUsd(d.total_usd);
+    document.getElementById('w-news-count').textContent = d.matched_news_count;
+    document.getElementById('wallet-brief-list').innerHTML = `
+      <li>Wallet holds ${cite(d.holdings_count + ' priced Solana tokens', 'c1')} valued at ${cite(fmtUsd(d.total_usd), 'c1')}.</li>
+      <li>Scanned ${cite(d.all_news_count + ' latest CoinGecko headlines', 'c2')} and matched ${cite(d.matched_news_count + ' headlines', 'c2')} directly to this wallet's CoinGecko coin IDs.</li>
+    `;
+    hBox.innerHTML = (d.holdings || []).slice(0, 12).map(h => `
+      <div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);">
+        <span><b>${h.symbol}</b> <span style="color:var(--muted);font-size:12px;">${h.name}</span></span>
+        <span><b>${fmtUsd(h.value_usd)}</b> <span class="${h.change_24h_pct >= 0 ? 'pos' : 'neg'}" style="margin-left:6px;font-size:12px;">${h.change_24h_pct >= 0 ? '+' : ''}${h.change_24h_pct}%</span></span>
+      </div>
+    `).join('') || 'No priced tokens found.';
+
+    nBox.innerHTML = (d.matched_news || []).map(n => `
+      <div class="news-item">
+        <a href="${n.url}" target="_blank" rel="noopener">${n.title} &nearr;</a>
+        <div class="news-meta">
+          <span>${n.site}</span>
+          ${(n.matched_coins || []).map(c => `<span class="coin-tag">${c}</span>`).join('')}
+        </div>
+      </div>
+    `).join('') || 'No headlines in the latest feed matched this wallet\'s holdings.';
+
+    renderTrace(d.api_calls || [], '/api/longtail/wallet?address=' + encodeURIComponent(addr));
   } catch (e) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red);">Error loading pools: ' + e.message + '</td></tr>';
+    hBox.innerHTML = '<span style="color:var(--red)">Error: ' + e.message + '</span>';
   }
 }
+
+function refreshActive() {
+  if (activeTab === 'radar') loadMode(currentMode);
+  else loadWallet();
+}
+
+function toggleAutoPoll() {
+  const btn = document.getElementById('btn-autopoll');
+  if (autoPollTimer) {
+    clearInterval(autoPollTimer);
+    autoPollTimer = null;
+    btn.classList.remove('on');
+    btn.textContent = '⏱ Auto-Poll 45s: OFF';
+  } else {
+    autoPollTimer = setInterval(refreshActive, 45000);
+    btn.classList.add('on');
+    btn.textContent = '⏱ Auto-Poll 45s: ON';
+  }
+}
+
+function copyJson() {
+  if (!lastPayload) return;
+  navigator.clipboard.writeText(JSON.stringify(lastPayload, null, 2));
+}
+
 loadMode('trending');
 </script>
 </body>
