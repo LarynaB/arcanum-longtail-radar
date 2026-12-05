@@ -13,6 +13,11 @@ from typing import Any, Dict, List
 
 import httpx
 
+try:  # imported as part of a package
+    from .longtail_risk import TOTAL_CHECKS, base_mint_of, combine, fetch_token_infos, token_checks
+except ImportError:  # run standalone (python server.py)
+    from longtail_risk import TOTAL_CHECKS, base_mint_of, combine, fetch_token_infos, token_checks
+
 ATTRIBUTION = "Data by CoinGecko API"
 PRO_API_ROOT = "https://pro-api.coingecko.com/api/v3"
 PRO_BASE = f"{PRO_API_ROOT}/onchain"
@@ -70,8 +75,9 @@ def _utc_now_iso() -> str:
 
 def evaluate_8_safety_gates(pool: Dict[str, Any]) -> Dict[str, Any]:
     """
-    Run 8 deterministic anti-rug & momentum safety gates on a Solana DEX pool.
-    Zero cloud LLM calls — 100% deterministic local scoring.
+    Run the 8 deterministic market-structure checks on a Solana DEX pool (liquidity, volume, FDV, buy/sell mix, price moves).
+    These look at pool statistics only. Token-level risk (mint/freeze authority, GT Score, holder concentration, pool age)
+    is added by longtail_risk.combine(). No LLM calls: 100% deterministic scoring.
     """
     attrs = pool.get("attributes") or {}
     name = attrs.get("name") or "UNKNOWN"
@@ -136,7 +142,8 @@ def evaluate_8_safety_gates(pool: Dict[str, Any]) -> Dict[str, Any]:
 async def scan_solana_longtail(mode: str = "trending") -> Dict[str, Any]:
     """
     Fetch live Solana long-tail pools from CoinGecko Onchain API (Analyst Pro or GeckoTerminal fallback)
-    and score each pool through the 8 deterministic anti-rug safety gates, with full API call provenance.
+    and score each pool with 8 market-structure checks plus 5 token-risk checks read from CoinGecko's token info endpoint,
+    with full API call provenance.
     """
     mode = "new" if mode == "new" else "trending"
     now = time.time()
@@ -218,8 +225,30 @@ async def scan_solana_longtail(mode: str = "trending") -> Dict[str, Any]:
                 ],
             })
 
-    scored = [evaluate_8_safety_gates(p) for p in raw_pools[:20]]
+    raw20 = raw_pools[:20]
+    infos: Dict[str, Any] = {}
+    info_call: Dict[str, Any] = {}
+    if cg_key and source == "coingecko-analyst-pro":
+        async with httpx.AsyncClient(timeout=12.0) as tclient:
+            infos, info_call = await fetch_token_infos(
+                tclient, PRO_API_ROOT, {"x-cg-pro-api-key": cg_key, "Accept": "application/json"},
+                [base_mint_of(p) for p in raw20],
+            )
+    now_ts = time.time()
+    scored = []
+    for p in raw20:
+        base = evaluate_8_safety_gates(p)
+        mint = base_mint_of(p)
+        tchecks, facts = token_checks(p, infos.get(mint), now_ts)
+        facts["mint"] = mint
+        base.update(combine(base, tchecks, facts))
+        scored.append(base)
     scored.sort(key=lambda x: (x["safety_score"], x["volume_24h_usd"]), reverse=True)
+    reject_counts: Dict[str, int] = {}
+    for x in scored:
+        for lab in x.get("failed_checks", []) + x.get("unknown_checks", []):
+            reject_counts[lab] = reject_counts.get(lab, 0) + 1
+    rejected_summary = sorted(reject_counts.items(), key=lambda kv: kv[1], reverse=True)[:6]
 
     safe_count = sum(1 for x in scored if x["verdict"] == "SAFE_ALPHA")
     watch_count = sum(1 for x in scored if x["verdict"] == "WATCHLIST")
@@ -227,6 +256,9 @@ async def scan_solana_longtail(mode: str = "trending") -> Dict[str, Any]:
     top_pool = scored[0] if scored else None
     total_liq = round(sum(x["liquidity_usd"] for x in scored), 2)
     primary_call_id = api_calls[-1]["id"] if api_calls else "c1"
+    if info_call:
+        info_call["id"] = f"c{len(api_calls) + 1}"
+        api_calls.append(info_call)
 
     payload = {
         "ok": True,
@@ -239,6 +271,10 @@ async def scan_solana_longtail(mode: str = "trending") -> Dict[str, Any]:
         "safe_alpha_count": safe_count,
         "watchlist_count": watch_count,
         "high_risk_count": rug_count,
+        "checks_total": TOTAL_CHECKS,
+        "token_checks_enabled": bool(info_call),
+        "coingecko_calls": 1 + int(info_call.get("calls_made", 0)) if info_call else len(api_calls),
+        "rejected_summary": [[lab, n] for lab, n in rejected_summary],
         "total_liquidity_usd": total_liq,
         "top_pool": {
             "name": top_pool["name"],
@@ -502,7 +538,7 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
                 "path": pool_path,
                 "status": r2.status_code,
                 "latency_ms": lat2,
-                "summary": f"Scored {len(trending_pools)} trending Solana DEX pools through 8 anti-rug gates",
+                "summary": f"Scored {len(trending_pools)} trending Solana DEX pools with the 8 market-structure checks (token-risk checks are on the Pool Radar tab)",
                 "sample": [{"name": p["name"], "safety_score": p["safety_score"], "change_24h_pct": p["change_24h_pct"]} for p in trending_pools[:3]],
             })
         except Exception as exc:
@@ -575,7 +611,7 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
         f"Cite [c1] after portfolio figures, [c2] after Solana pool figures, and [c3] after trending coin names. Never invent numbers.\n"
         f"Question: {question}\n"
         f"Portfolio [c1]: total=${total_usd:,.2f}, 24h={weighted_24h:+.2f}%, holdings={holdings}\n"
-        f"Trending Solana Pools [c2]: {[{'name': p['name'], 'score': p['safety_score'], 'chg24h': p['change_24h_pct'], 'liq': p['liquidity_usd']} for p in trending_pools[:4]]}\n"
+        f"Trending Solana Pools [c2]: {[{'name': p['name'], 'market_structure_score': p['safety_score'], 'chg24h': p['change_24h_pct'], 'liq': p['liquidity_usd']} for p in trending_pools[:4]]}\n"
         f"Trending Not Held [c3]: {trending_coins[:5]}\n"
     )
     llm_base = os.getenv("LLM_BASE_URL", "").strip().rstrip("/")
@@ -616,7 +652,7 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
         answer_lines = [
             f"Paper portfolio totals ${total_usd:,.2f} ({weighted_24h:+.2f}% 24h weighted) across {len(holdings)} Solana tokens [c1].",
             f"Biggest portfolio mover: {top_mover['symbol']} ({top_mover['change_24h_pct']:+.2f}% 24h, ${top_mover['value_usd']:,.2f} held) [c1]." if top_mover else "No portfolio movers available [c1].",
-            f"Top Solana DEX pool: {top_pool['name']} (score {top_pool['safety_score']}%, {top_pool['change_24h_pct']:+.2f}% 24h) [c2]; trending not held: {', '.join(c['symbol'] for c in trending_coins[:4])} [c3]." if top_pool else "No trending pools returned [c2].",
+            f"Top Solana DEX pool: {top_pool['name']} (market-structure score {top_pool['safety_score']}%, {top_pool['change_24h_pct']:+.2f}% 24h) [c2]; trending not held: {', '.join(c['symbol'] for c in trending_coins[:4])} [c3]." if top_pool else "No trending pools returned [c2].",
         ]
 
     return {

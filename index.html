@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Arcanum Long-Tail Radar — Solana Anti-Rug & Wallet Intel | Data by CoinGecko API</title>
+<title>Arcanum Long-Tail Radar — Solana Pool Risk Scanner & Wallet Intel | Data by CoinGecko API</title>
 <style>
   :root {
     --bg:#060a13; --panel:#0d1526; --panel-2:#111c33; --border:#1e293b;
@@ -79,6 +79,9 @@
   .gates-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:8px; margin:10px 0; }
   .gate-chip { font-size:11.5px; font-weight:700; padding:6px 10px; border-radius:8px; border:1px solid var(--border); }
   .gate-pass { background:rgba(52,211,153,.1); color:var(--green); border-color:rgba(52,211,153,.35); }
+  .gate-unknown { background:rgba(148,163,184,.1); color:#94a3b8; border-color:rgba(148,163,184,.35); }
+  .grp-title { font-size:11px; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin:10px 0 2px; }
+  .why { font-size:11.5px; color:var(--muted); max-width:260px; }
   .gate-fail { background:rgba(248,113,113,.1); color:var(--red); border-color:rgba(248,113,113,.35); }
   .detail-meta { display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:12.5px; color:var(--muted); margin-top:8px; }
   .detail-meta a { color:var(--accent); text-decoration:none; font-weight:700; }
@@ -126,7 +129,7 @@
   </div>
 
   <h1>🦎 Arcanum <span>Long-Tail Radar</span></h1>
-  <p class="sub">Deterministic (no-LLM) Solana DEX anti-rug scanner &amp; wallet inspector, powered live by the CoinGecko API — with verifiable per-call provenance. The optional Market Agent tab also answers without any LLM.</p>
+  <p class="sub">Deterministic (no-LLM) Solana pool risk scanner (5 token-risk + 8 market-structure checks per pool) &amp; wallet inspector, powered live by the CoinGecko API — with verifiable per-call provenance. The optional Market Agent tab also answers without any LLM.</p>
 
   <div class="tabs">
     <button id="tab-radar" class="tab-btn active" onclick="switchTab('radar')">📡 Long-Tail Pool Radar</button>
@@ -143,9 +146,9 @@
   <section id="view-radar">
     <div class="stats">
       <div class="stat"><b id="s-total">—</b><span>Solana Pools Scanned</span></div>
-      <div class="stat"><b id="s-safe" style="color:var(--green)">—</b><span>Safe Alpha (7–8/8 Gates)</span></div>
-      <div class="stat"><b id="s-watch" style="color:var(--amber)">—</b><span>Watchlist (5–6/8 Gates)</span></div>
-      <div class="stat"><b id="s-rug" style="color:var(--red)">—</b><span>High Risk / Rug (&lt;5/8)</span></div>
+      <div class="stat"><b id="s-safe" style="color:var(--green)">—</b><span>Safe Alpha (all checks pass)</span></div>
+      <div class="stat"><b id="s-watch" style="color:var(--amber)">—</b><span>Watchlist (≤2 fails or unverified)</span></div>
+      <div class="stat"><b id="s-rug" style="color:var(--red)">—</b><span>High Risk (hard flag or &gt;4 fails)</span></div>
     </div>
 
     <div id="radar-brief" class="brief">
@@ -155,7 +158,7 @@
 
     <div class="charts-grid">
       <div class="chart-card">
-        <h3><span>8-Gate Risk Breakdown</span><span id="chart-verdict-sub">—</span></h3>
+        <h3><span>Risk Verdict Breakdown</span><span id="chart-verdict-sub">—</span></h3>
         <div id="chart-verdict"></div>
       </div>
       <div class="chart-card">
@@ -178,9 +181,10 @@
       <table>
         <thead>
           <tr>
-            <th>Pool (click row for 8 gates)</th>
+            <th>Pool (click row for all checks)</th>
             <th>Verdict</th>
-            <th class="sortable" onclick="setSort('safety_score')">8-Gate Score ↕</th>
+            <th class="sortable" onclick="setSort('safety_score')">Risk Score ↕</th>
+            <th>Why flagged</th>
             <th class="sortable" onclick="setSort('liquidity_usd')">Liquidity ↕</th>
             <th class="sortable" onclick="setSort('volume_24h_usd')">24h Volume ↕</th>
             <th class="sortable" onclick="setSort('change_24h_pct')">24h Change ↕</th>
@@ -188,7 +192,7 @@
           </tr>
         </thead>
         <tbody id="rows">
-          <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>
+          <tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>
         </tbody>
       </table>
     </div>
@@ -404,6 +408,8 @@ function jumpToCall(id) {
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+
 function cite(val, callId) {
   return `<span class="cite" onclick="jumpToCall('${callId}')" title="Inspect API call ${callId}">${val}</span>`;
 }
@@ -414,7 +420,7 @@ async function loadMode(mode) {
   document.getElementById('btn-new').classList.toggle('active', mode === 'new');
   document.getElementById('brief-mode').textContent = mode.toUpperCase();
   const tbody = document.getElementById('rows');
-  tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>';
+  tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:28px;">Scanning live Solana pools via CoinGecko API...</td></tr>';
   try {
     const r = await fetch('/api/longtail/scan?mode=' + mode);
     const d = await r.json();
@@ -429,7 +435,9 @@ async function loadMode(mode) {
     const top = d.top_pool;
     document.getElementById('radar-brief-list').innerHTML = `
       <li>Scanned ${cite(d.total_scanned + ' Solana pools', cid)} (${mode}) with combined liquidity of ${cite(fmtUsd(d.total_liquidity_usd), cid)}.</li>
-      <li>Deterministic 8-gate filter flagged ${cite(d.safe_alpha_count + ' Safe Alpha', cid)}, ${cite(d.watchlist_count + ' Watchlist', cid)}, and ${cite(d.high_risk_count + ' High Risk / Rug', cid)}.</li>
+      <li>${d.checks_total ? 'Deterministic ' + d.checks_total + '-check screen (8 market-structure + 5 token-risk)' : 'Deterministic 8-check market-structure screen'} flagged ${cite(d.safe_alpha_count + ' Safe Alpha', cid)}, ${cite(d.watchlist_count + ' Watchlist', cid)}, and ${cite(d.high_risk_count + ' High Risk / Rug', cid)}.</li>
+      ${(d.rejected_summary && d.rejected_summary.length) ? `<li>Most common reasons pools were flagged: ${d.rejected_summary.slice(0, 3).map(([k, n]) => cite(esc(k) + ' (' + n + ')', cid)).join(', ')}.</li>` : ''}
+      ${d.token_checks_enabled === false ? '<li>Token-risk checks need a CoinGecko API key, so these pools are limited to the 8 market-structure checks.</li>' : ''}
       <li>${top ? `Top-ranked pool: <b>${top.name}</b> at ${cite(top.safety_score + '% score', cid)} with ${cite(fmtUsd(top.liquidity_usd) + ' liquidity', cid)} (${top.verdict.replaceAll('_', ' ')}).` : 'No pools returned.'}</li>
     `;
 
@@ -437,7 +445,7 @@ async function loadMode(mode) {
     renderRadarCharts(d);
     renderTable();
   } catch (e) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--red);">Error loading pools: ' + e.message + '</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--red);">Error loading pools: ' + e.message + '</td></tr>';
   }
 }
 
@@ -515,29 +523,40 @@ function renderTable() {
   pools.sort((a, b) => ((a[sortKey] || 0) - (b[sortKey] || 0)) * sortDir);
 
   if (!pools.length) {
-    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">No pools match your current filter.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No pools match your current filter.</td></tr>';
     return;
   }
 
   tbody.innerHTML = pools.map((p, idx) => {
     const buyPct = Math.round((p.buy_ratio || 0) * 100);
-    const gateChips = Object.entries(p.gates || {}).map(([k, pass]) =>
-      `<div class="gate-chip ${pass ? 'gate-pass' : 'gate-fail'}">${pass ? '✓' : '✕'} ${GATE_LABELS[k] || k}</div>`
-    ).join('');
+    const chip = (c) => `<div class="gate-chip ${c.status === 'pass' ? 'gate-pass' : (c.status === 'fail' ? 'gate-fail' : 'gate-unknown')}" title="${esc(c.detail || '')}">${c.status === 'pass' ? '✓' : (c.status === 'fail' ? '✕' : '?')} ${esc(c.label)}${c.detail ? ' · ' + esc(c.detail) : ''}</div>`;
+    let gateChips;
+    if (Array.isArray(p.checks) && p.checks.length) {
+      gateChips = `<div class="grp-title">Token-risk checks (from CoinGecko token info)</div><div class="gates-grid">${p.checks.filter(c => c.group === 'token').map(chip).join('')}</div>` +
+                  `<div class="grp-title">Market-structure checks (pool statistics only)</div><div class="gates-grid">${p.checks.filter(c => c.group === 'market').map(chip).join('')}</div>`;
+    } else {
+      gateChips = '<div class="grp-title">Market-structure checks (pool statistics only)</div><div class="gates-grid">' + Object.entries(p.gates || {}).map(([k, pass]) =>
+        `<div class="gate-chip ${pass ? 'gate-pass' : 'gate-fail'}">${pass ? '✓' : '✕'} ${GATE_LABELS[k] || k}</div>`
+      ).join('') + '</div>';
+    }
+    const whyList = p.why_flagged || [];
+    const whyCell = whyList.length ? `<span class="why" title="${esc(whyList.join(' | '))}">${esc(whyList[0])}${whyList.length > 1 ? ' +' + (whyList.length - 1) + ' more' : ''}</span>` : '<span class="why">—</span>';
+    const scoreTxt = (p.checks_total ? `${p.checks_passed}/${p.checks_total}` : `${p.gates_passed}/8`);
     return `
       <tr class="pool-row" onclick="document.getElementById('det-${idx}').classList.toggle('open')">
         <td><b>${p.name}</b><br><span style="font-size:11.5px;color:var(--muted)">${p.pool_address.slice(0,8)}...${p.pool_address.slice(-6)}</span></td>
         <td><span class="pill ${p.verdict}">${p.verdict.replaceAll('_',' ')}</span></td>
-        <td><b>${p.safety_score}%</b> (${p.gates_passed}/8)</td>
+        <td><b>${p.safety_score}%</b> (${scoreTxt})</td>
+        <td>${whyCell}</td>
         <td>${fmtUsd(p.liquidity_usd)}</td>
         <td>${fmtUsd(p.volume_24h_usd)}</td>
         <td class="${p.change_24h_pct >= 0 ? 'pos' : 'neg'}">${p.change_24h_pct >= 0 ? '+' : ''}${p.change_24h_pct}%</td>
         <td>${p.buys_24h} / ${p.sells_24h}</td>
       </tr>
       <tr class="detail-row" id="det-${idx}">
-        <td colspan="7">
-          <div style="font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;">8-Gate Anti-Rug Inspector — ${p.name}</div>
-          <div class="gates-grid">${gateChips}</div>
+        <td colspan="8">
+          <div style="font-size:12px;font-weight:800;color:var(--accent);text-transform:uppercase;">Pool Risk Inspector — ${esc(p.name)}</div>
+          ${gateChips}
           <div class="detail-meta">
             <span>FDV/Liq: <b>${p.fdv_to_liq || '—'}x</b></span>
             <span>1h Change: <b class="${p.change_1h_pct >= 0 ? 'pos' : 'neg'}">${p.change_1h_pct >= 0 ? '+' : ''}${p.change_1h_pct}%</b></span>
