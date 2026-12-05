@@ -41,3 +41,5 @@ python3 -c "import asyncio; from radar import scan_solana_longtail; print(asynci
 
 ### 3. Solana Wallet Inspector (49 Live Holdings + 24h CoinGecko Market Chart)
 ![Solana Wallet Inspector](screenshots/03_wallet_inspector.png)
+
+Data powered by CoinGecko API (https://www.coingecko.com/en/api).
