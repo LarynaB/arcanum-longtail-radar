@@ -50,7 +50,7 @@ def _get_cg_key() -> str:
                 k, v = line.split("=", 1)
                 if k.strip() in _CG_ENV_VARS:
                     val = v.strip().strip('"').strip("'")
-                    if val:
+                    if val and not val.lower().startswith("your_"):
                         return val
         except OSError:
             pass

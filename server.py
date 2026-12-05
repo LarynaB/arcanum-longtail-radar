@@ -26,8 +26,9 @@ def _load_dotenv() -> None:
             continue
         k, v = line.split("=", 1)
         k = k.strip()
-        if k in ALLOWED_VARS and not os.getenv(k):
-            os.environ[k] = v.strip().strip('"').strip("'")
+        v = v.strip().strip('"').strip("'")
+        if k in ALLOWED_VARS and not os.getenv(k) and v and not v.lower().startswith("your_"):
+            os.environ[k] = v
 
 
 _load_dotenv()
@@ -44,8 +45,14 @@ BANNER = (
 )
 
 
+def _real(val: str) -> bool:
+    """True for a real-looking value (not empty, not the .env.example placeholder)."""
+    val = (val or "").strip()
+    return bool(val) and not val.lower().startswith("your_")
+
+
 def has_key() -> bool:
-    return any(os.getenv(v, "").strip() for v in KEY_VARS)
+    return any(_real(os.getenv(v, "")) for v in KEY_VARS)
 
 
 def page() -> HTMLResponse:
