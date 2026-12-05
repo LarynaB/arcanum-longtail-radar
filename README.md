@@ -1,7 +1,7 @@
 # Arcanum Long-Tail Radar
 
 **Deterministic (no-LLM) Solana Anti-Rug, Momentum & Wallet Intelligence Agent**  
-Built for the **CoinGecko API × Superteam Solana "Long Tail" Hackathon (AI Agents Track, Dec 1–15, 2026)**.
+Built for the **CoinGecko API × Superteam Solana "Long Tail" Hackathon (AI Agents Track, Dec 1–15,2026)**.
 
 - **Live App**: https://arcanumfleet.tech/longtail
 - **Attribution**: Data powered by [CoinGecko API](https://www.coingecko.com/en/api) · On-chain data provided by [GeckoTerminal](https://www.geckoterminal.com)
@@ -51,7 +51,7 @@ Open http://localhost:8000. Without a key the page shows a clear 'No CoinGecko A
 ### 1. Long-Tail Pool Radar (Live CoinGecko Analyst Pro + 8-Gate Anti-Rug Inspector)
 ![Long-Tail Pool Radar](screenshots/01_pool_radar.png)
 
-### 2. Portfolio Market Agent (Paper Solana Vault + OPSEC-Filtered Local Bridge LLM + Cited Calls)
+### 2. Portfolio Market Agent (Paper Solana Vault + Deterministic Cited Brief)
 ![Portfolio Market Agent](screenshots/02_portfolio_agent.png)
 
 ### 3. Solana Wallet Inspector (49 Live Holdings + 24h CoinGecko Market Chart)
