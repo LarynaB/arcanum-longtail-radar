@@ -38,17 +38,17 @@ def _get_cg_key() -> str:
         val = os.getenv(var, "").strip()
         if val:
             return val
-    # Fallback: read from local secrets/.env without mutating global env or logging secrets
-    secrets_env = Path(__file__).resolve().parents[2] / "secrets" / ".env"
-    if secrets_env.is_file():
+    # Optional: read the CoinGecko key from a .env file next to this module (gitignored),
+    # or from the file named by COINGECKO_ENV_FILE. Only COINGECKO_* key names are read; the value is never logged.
+    env_file = Path(os.getenv("COINGECKO_ENV_FILE", "").strip() or (Path(__file__).resolve().parent / ".env"))
+    if env_file.is_file():
         try:
-            for line in secrets_env.read_text(encoding="utf-8", errors="ignore").splitlines():
+            for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
                 line = line.strip()
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
-                k = k.strip()
-                if k in _CG_ENV_VARS:
+                if k.strip() in _CG_ENV_VARS:
                     val = v.strip().strip('"').strip("'")
                     if val:
                         return val
@@ -426,7 +426,7 @@ _OPSEC_PATTERNS = (
 
 
 def _opsec_sanitize_public(text: str) -> str:
-    """Public OPSEC filter for Bridge LLM responses: redact emails, keys, paths, and internal hosts."""
+    """Public safety filter for optional LLM output: redact emails, keys, paths, and internal hosts."""
     clean = (text or "").strip()
     for pat in _OPSEC_PATTERNS:
         clean = pat.sub("[REDACTED]", clean)
@@ -435,7 +435,8 @@ def _opsec_sanitize_public(text: str) -> str:
 
 async def run_portfolio_market_agent(question: str = "What moved my portfolio today?") -> Dict[str, Any]:
     """
-    24/7 Portfolio Market Agent powered by live CoinGecko Analyst Pro data + local Ollama LLM ($0 cloud AI).
+    Portfolio Market Agent powered by live CoinGecko API data. Answers come from a deterministic, cited template;
+    an optional OpenAI-compatible LLM (LLM_BASE_URL + LLM_MODEL) may only rephrase those cited facts.
     Every number in the brief cites its exact CoinGecko API call ID ([c1], [c2], [c3]).
     """
     t_start = time.perf_counter()
@@ -566,7 +567,7 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
     top_mover = max(holdings, key=lambda x: abs(x["change_24h_pct"])) if holdings else None
     top_pool = trending_pools[0] if trending_pools else None
 
-    # Grounded local Ollama LLM brief ($0 cloud AI) with deterministic fallback
+    # Deterministic cited brief by default; optional LLM phrasing only when LLM_BASE_URL and LLM_MODEL are set
     llm_engine = "deterministic-grounded"
     answer_lines: List[str] = []
     prompt = (
@@ -577,27 +578,39 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
         f"Trending Solana Pools [c2]: {[{'name': p['name'], 'score': p['safety_score'], 'chg24h': p['change_24h_pct'], 'liq': p['liquidity_usd']} for p in trending_pools[:4]]}\n"
         f"Trending Not Held [c3]: {trending_coins[:5]}\n"
     )
-    ollama_url = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
-    ollama_model = os.getenv("ARCANUM_BRIDGE_MODEL", "qwen2.5:3b")
-    try:
-        async with httpx.AsyncClient(timeout=12.0) as llm_client:
-            lr = await llm_client.post(
-                f"{ollama_url}/api/generate",
-                json={"model": ollama_model, "prompt": prompt, "stream": False, "options": {"temperature": 0.2, "num_predict": 300}},
-            )
-            if lr.status_code == 200:
-                txt = (lr.json().get("response") or "").strip()
-                if txt:
-                    cleaned = []
-                    for i, ln in enumerate(ln.lstrip("-•* ").strip() for ln in txt.splitlines() if ln.strip()):
-                        ln = _opsec_sanitize_public(ln)
-                        if not re.search(r"\[c\d+\]", ln):
-                            ln = f"{ln} [c{min(i + 1, 3)}]"
-                        cleaned.append(ln)
-                    answer_lines = cleaned
-                    llm_engine = f"twilightreign-bridge/{ollama_model} (OPSEC-filtered)"
-    except Exception:
-        pass
+    llm_base = os.getenv("LLM_BASE_URL", "").strip().rstrip("/")
+    llm_model = os.getenv("LLM_MODEL", "").strip()
+    llm_key = os.getenv("LLM_API_KEY", "").strip()
+    if llm_base and llm_model:
+        try:
+            llm_headers = {"Content-Type": "application/json"}
+            if llm_key:
+                llm_headers["Authorization"] = f"Bearer {llm_key}"
+            async with httpx.AsyncClient(timeout=20.0) as llm_client:
+                lr = await llm_client.post(
+                    f"{llm_base}/chat/completions",
+                    headers=llm_headers,
+                    json={
+                        "model": llm_model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "temperature": 0.2,
+                        "max_tokens": 300,
+                    },
+                )
+                if lr.status_code == 200:
+                    choices = lr.json().get("choices") or [{}]
+                    txt = ((choices[0].get("message") or {}).get("content") or "").strip()
+                    if txt:
+                        cleaned = []
+                        for i, ln in enumerate(ln.lstrip("-•* ").strip() for ln in txt.splitlines() if ln.strip()):
+                            ln = _opsec_sanitize_public(ln)
+                            if not re.search(r"\[c\d+\]", ln):
+                                ln = f"{ln} [c{min(i + 1, 3)}]"
+                            cleaned.append(ln)
+                        answer_lines = cleaned
+                        llm_engine = f"llm:{llm_model}"
+        except Exception:
+            pass
 
     if not answer_lines:
         answer_lines = [
