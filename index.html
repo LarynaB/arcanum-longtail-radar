@@ -133,8 +133,8 @@
 
   <div class="tabs">
     <button id="tab-radar" class="tab-btn active" onclick="switchTab('radar')">📡 Long-Tail Pool Radar</button>
-    <button id="tab-agent" class="tab-btn" onclick="switchTab('agent')">🤖 Portfolio Market Agent</button>
     <button id="tab-wallet" class="tab-btn" onclick="switchTab('wallet')">👛 Solana Wallet Inspector</button>
+    <button id="tab-agent" class="tab-btn" onclick="switchTab('agent')">🤖 Portfolio Market Agent</button>
     <div class="tabs-right">
       <button id="btn-autopoll" class="mini-btn" onclick="toggleAutoPoll()">⏱ Auto-Poll 45s: OFF</button>
       <button class="mini-btn" onclick="refreshActive()">↻ Refresh</button>
@@ -184,7 +184,7 @@
             <th>Pool (click row for all checks)</th>
             <th>Verdict</th>
             <th class="sortable" onclick="setSort('safety_score')">Risk Score ↕</th>
-            <th>Why flagged</th>
+            <th>Why rejected</th>
             <th class="sortable" onclick="setSort('liquidity_usd')">Liquidity ↕</th>
             <th class="sortable" onclick="setSort('volume_24h_usd')">24h Volume ↕</th>
             <th class="sortable" onclick="setSort('change_24h_pct')">24h Change ↕</th>
@@ -226,13 +226,13 @@
       <div class="card">
         <h3>Ask Arcanum Market Agent (Deterministic · Every number cites its CoinGecko call)</h3>
         <div class="controls" style="margin-bottom:12px;">
+          <button class="pill-filter" onclick="askAgent('Which of the new pools I scanned passed all checks?')">Which of the new pools I scanned passed all checks?</button>
+          <button class="pill-filter" onclick="askAgent('Which holdings in this wallet are in trending pools?')">Which holdings in this wallet are in trending pools?</button>
           <button class="pill-filter" onclick="askAgent('What moved my portfolio today?')">What moved my portfolio today?</button>
-          <button class="pill-filter" onclick="askAgent('What is trending on Solana that I do not hold?')">What's trending that I don't hold?</button>
-          <button class="pill-filter" onclick="askAgent('Which of my holdings have the strongest momentum and safety?')">Strongest momentum &amp; safety?</button>
-          <button class="pill-filter" onclick="askAgent('Summarize the Solana long-tail market in 3 bullets')">Summarize market in 3 bullets</button>
+          <button class="pill-filter" onclick="askAgent('What is trending that I do not hold?')">What's trending that I don't hold?</button>
         </div>
         <div class="wallet-bar">
-          <input id="ag-q" class="wallet-input" type="text" value="What moved my portfolio today?" placeholder="Ask about your paper portfolio or Solana movers...">
+          <input id="ag-q" class="wallet-input" type="text" value="Which of the new pools I scanned passed all checks?" placeholder="Ask about scanned pools or wallet holdings...">
           <button class="active" onclick="askAgent()">Ask Agent &rarr;</button>
         </div>
         <div id="ag-answer" class="brief" style="margin-bottom:0;">
@@ -363,7 +363,8 @@ async function askAgent(preset) {
       document.getElementById('ag-chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:76px;display:block;background:#070c17;border-radius:8px;border:1px solid var(--border);"><polyline fill="none" stroke="${stroke}" stroke-width="2.2" points="${coords}" /></svg>`;
     }
 
-    list.innerHTML = (d.answer_bullets || []).map(b => `<li>${linkCitations(b)}</li>`).join('');
+    const gBullets = d.grounded_bullets || (d.answer_bullets || []).map(b => ({ text: b, call_id: 'c1', badge: '✓ grounded to c1' }));
+    list.innerHTML = gBullets.map(b => `<li>${linkCitations(b.text)} <span class="coin-tag" style="margin-left:6px;cursor:pointer;" onclick="jumpToCall('${b.call_id || 'c1'}')">${b.badge || '✓ grounded to c1'}</span></li>`).join('');
     renderTrace(d.api_calls || [], '/api/longtail/scan?mode=trending');
   } catch (e) {
     list.innerHTML = '<li style="color:var(--red)">Agent error: ' + e.message + '</li>';
@@ -652,6 +653,8 @@ function copyJson() {
 }
 
 loadMode('trending');
+if (window.location.hash === '#wallet') { switchTab('wallet'); }
+else if (window.location.hash === '#agent') { switchTab('agent'); }
 </script>
 </body>
 </html>

@@ -15,8 +15,10 @@ import httpx
 
 try:  # imported as part of a package
     from .longtail_risk import TOTAL_CHECKS, base_mint_of, combine, fetch_token_infos, token_checks
+    from .grounding import build_grounded_bullets, verify_bullet_grounding
 except ImportError:  # run standalone (python server.py)
     from longtail_risk import TOTAL_CHECKS, base_mint_of, combine, fetch_token_infos, token_checks
+    from grounding import build_grounded_bullets, verify_bullet_grounding
 
 ATTRIBUTION = "Data by CoinGecko API"
 PRO_API_ROOT = "https://pro-api.coingecko.com/api/v3"
@@ -603,57 +605,65 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
     top_mover = max(holdings, key=lambda x: abs(x["change_24h_pct"])) if holdings else None
     top_pool = trending_pools[0] if trending_pools else None
 
-    # Deterministic cited brief by default; optional LLM phrasing only when LLM_BASE_URL and LLM_MODEL are set
+    # Deterministic cited brief first; optional OpenAI-compatible LLM may only rephrase.
+    # Every bullet is checked by verify_bullet_grounding(); failures fall back to template.
     llm_engine = "deterministic-grounded"
-    answer_lines: List[str] = []
-    prompt = (
-        f"You are Arcanum Market Agent. Answer the user's question concisely in 3 bullet points using ONLY the verified CoinGecko data below. "
-        f"Cite [c1] after portfolio figures, [c2] after Solana pool figures, and [c3] after trending coin names. Never invent numbers.\n"
-        f"Question: {question}\n"
-        f"Portfolio [c1]: total=${total_usd:,.2f}, 24h={weighted_24h:+.2f}%, holdings={holdings}\n"
-        f"Trending Solana Pools [c2]: {[{'name': p['name'], 'market_structure_score': p['safety_score'], 'chg24h': p['change_24h_pct'], 'liq': p['liquidity_usd']} for p in trending_pools[:4]]}\n"
-        f"Trending Not Held [c3]: {trending_coins[:5]}\n"
+    template_bullets = build_grounded_bullets(
+        question, holdings, trending_pools, trending_coins, total_usd, weighted_24h
     )
+    held_syms = {str(h.get("symbol", "")).upper() for h in holdings if h.get("symbol")}
+    call_payloads: Dict[str, Any] = {
+        "c1": {"total_usd": total_usd, "weighted_24h": weighted_24h, "holdings": holdings},
+        "c2": {"pools": trending_pools, "passing_count": len([p for p in trending_pools if int(p.get("safety_score", 0)) == 100])},
+        "c3": trending_coins,
+    }
+    verified_bullets: List[Dict[str, Any]] = list(template_bullets)
+
     llm_base = os.getenv("LLM_BASE_URL", "").strip().rstrip("/")
     llm_model = os.getenv("LLM_MODEL", "").strip()
-    llm_key = os.getenv("LLM_API_KEY", "").strip()
+    llm_cred = os.getenv("LLM_API_KEY", "").strip()
     if llm_base and llm_model:
         try:
+            rephrase_prompt = (
+                "Rephrase each numbered bullet below into concise, clear English while keeping EVERY number, "
+                "percentage, symbol, 'thin liquidity' flag, and [cN] citation tag identical. Do not add new numbers.\n"
+                + "\n".join(f"{idx + 1}. {b['text']}" for idx, b in enumerate(template_bullets))
+            )
             llm_headers = {"Content-Type": "application/json"}
-            if llm_key:
-                llm_headers["Authorization"] = f"Bearer {llm_key}"
+            if llm_cred:
+                llm_headers["Authorization"] = f"Bearer {llm_cred}"
             async with httpx.AsyncClient(timeout=20.0) as llm_client:
                 lr = await llm_client.post(
                     f"{llm_base}/chat/completions",
                     headers=llm_headers,
                     json={
                         "model": llm_model,
-                        "messages": [{"role": "user", "content": prompt}],
-                        "temperature": 0.2,
-                        "max_tokens": 300,
+                        "messages": [{"role": "user", "content": rephrase_prompt}],
+                        "temperature": 0.1,
+                        "max_tokens": 320,
                     },
                 )
                 if lr.status_code == 200:
                     choices = lr.json().get("choices") or [{}]
                     txt = ((choices[0].get("message") or {}).get("content") or "").strip()
                     if txt:
-                        cleaned = []
-                        for i, ln in enumerate(ln.lstrip("-•* ").strip() for ln in txt.splitlines() if ln.strip()):
-                            ln = _opsec_sanitize_public(ln)
-                            if not re.search(r"\[c\d+\]", ln):
-                                ln = f"{ln} [c{min(i + 1, 3)}]"
-                            cleaned.append(ln)
-                        answer_lines = cleaned
-                        llm_engine = f"llm:{llm_model}"
+                        raw_lines = [re.sub(r"^\d+[\.\)]\s*", "", ln.lstrip("-•* ").strip()) for ln in txt.splitlines() if ln.strip()]
+                        rebuilt: List[Dict[str, Any]] = []
+                        for idx, tmpl in enumerate(template_bullets):
+                            cid = tmpl["call_id"]
+                            cand = _opsec_sanitize_public(raw_lines[idx]) if idx < len(raw_lines) else ""
+                            if cand:
+                                ok_g, badge_g = verify_bullet_grounding(cand, cid, call_payloads.get(cid), held_syms)
+                                if ok_g:
+                                    rebuilt.append({"text": cand, "call_id": cid, "badge": badge_g, "grounded": True, "source": f"llm:{llm_model}"})
+                                    continue
+                            rebuilt.append(tmpl)
+                        verified_bullets = rebuilt
+                        llm_engine = f"llm-verified:{llm_model}"
         except Exception:
             pass
 
-    if not answer_lines:
-        answer_lines = [
-            f"Paper portfolio totals ${total_usd:,.2f} ({weighted_24h:+.2f}% 24h weighted) across {len(holdings)} Solana tokens [c1].",
-            f"Biggest portfolio mover: {top_mover['symbol']} ({top_mover['change_24h_pct']:+.2f}% 24h, ${top_mover['value_usd']:,.2f} held) [c1]." if top_mover else "No portfolio movers available [c1].",
-            f"Top Solana DEX pool: {top_pool['name']} (market-structure score {top_pool['safety_score']}%, {top_pool['change_24h_pct']:+.2f}% 24h) [c2]; trending not held: {', '.join(c['symbol'] for c in trending_coins[:4])} [c3]." if top_pool else "No trending pools returned [c2].",
-        ]
+    answer_lines = [b["text"] for b in verified_bullets]
 
     return {
         "ok": True,
@@ -672,5 +682,6 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
         },
         "trending_not_held": trending_coins[:6],
         "answer_bullets": answer_lines[:5],
+        "grounded_bullets": verified_bullets[:5],
         "api_calls": api_calls,
     }

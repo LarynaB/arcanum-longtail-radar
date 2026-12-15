@@ -59,13 +59,13 @@ Open http://localhost:8000. Without a key the page shows a clear 'No CoinGecko A
 - Screenshots and the demo video show the earlier 8-gate view and are being refreshed to show the 13-check view.
 
 ### 1. Long-Tail Pool Radar (Live CoinGecko Analyst Pro + 13-Check Pool Risk Inspector)
-![Long-Tail Pool Radar](screenshots/01_pool_radar.png)
+![Long-Tail Pool Radar](docs/screenshots/01_pool_radar.png)
 
 ### 2. Portfolio Market Agent (Paper Solana Vault + Deterministic Cited Brief)
-![Portfolio Market Agent](screenshots/02_portfolio_agent.png)
+![Portfolio Market Agent](docs/screenshots/03_grounded_agent.png)
 
 ### 3. Solana Wallet Inspector (49 Live Holdings + 24h CoinGecko Market Chart)
-![Solana Wallet Inspector](screenshots/03_wallet_inspector.png)
+![Solana Wallet Inspector](docs/screenshots/02_wallet_inspector.png)
 
 Data powered by CoinGecko API (https://www.coingecko.com/en/api).
 
