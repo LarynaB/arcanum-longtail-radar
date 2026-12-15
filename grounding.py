@@ -57,7 +57,6 @@ def verify_bullet_grounding(
     """Verify every number in bullet matches call_payload and 'not held' claims are true."""
     allowed: Set[float] = set()
     _extract_payload_numbers(call_payload, allowed)
-    # Also allow common structural counts (list length)
     if isinstance(call_payload, list):
         allowed.add(float(len(call_payload)))
     elif isinstance(call_payload, dict):
@@ -70,10 +69,8 @@ def verify_bullet_grounding(
         if not _num_matches(num, allowed):
             return False, f"ungrounded number {num} not in {call_id}"
 
-    # Never call a coin "not held" unless it is absent from holdings
     if held_symbols and re.search(r"\bnot held\b|\bdon't hold\b|\bdo not hold\b", bullet, re.IGNORECASE):
         upper_bullet = bullet.upper()
-        # Check only the clause after "not held" / "don't hold"
         parts = re.split(r"not held|don't hold|do not hold", upper_bullet, flags=re.IGNORECASE)
         tail = parts[-1] if len(parts) > 1 else upper_bullet
         for sym in held_symbols:
@@ -82,6 +79,33 @@ def verify_bullet_grounding(
                 return False, f"claimed {s_up} is not held but it is in holdings"
 
     return True, f"✓ grounded to {call_id}"
+
+
+def pool_passed_all_checks(pool: Dict[str, Any]) -> bool:
+    """True only when BOTH market-structure AND token-risk checks all pass (unknown/fail = not passed)."""
+    if int(pool.get("safety_score", 0)) < 100:
+        return False
+    checks = pool.get("checks")
+    if isinstance(checks, list) and checks:
+        has_risk_check = any(str(c.get("id", "")).startswith("T") for c in checks)
+        if not has_risk_check:
+            return False
+        return all(c.get("status") == "pass" for c in checks)
+    return False
+
+
+def pool_base_symbol(pool: Dict[str, Any]) -> str:
+    """Extract only the BASE asset symbol from a pool name like 'WIF / SOL'."""
+    raw = str(pool.get("name", "")).strip()
+    if "/" in raw:
+        return raw.split("/", 1)[0].strip().upper()
+    return raw.split()[0].strip().upper() if raw else ""
+
+
+def _format_name_list(names: List[str]) -> str:
+    if len(names) <= 5:
+        return ", ".join(names)
+    return f"{', '.join(names[:5])} and {len(names) - 5} more"
 
 
 def build_grounded_bullets(
@@ -98,7 +122,7 @@ def build_grounded_bullets(
     not_held = [c for c in trending_coins if str(c.get("symbol", "")).upper() not in held_syms]
 
     top_mover = max(holdings, key=lambda x: abs(float(x.get("change_24h_pct", 0.0)))) if holdings else None
-    passing_pools = [p for p in trending_pools if int(p.get("safety_score", 0)) == 100]
+    passing_pools = [p for p in trending_pools if pool_passed_all_checks(p)]
     top_pool = trending_pools[0] if trending_pools else None
 
     def _pool_phrase(p: Dict[str, Any]) -> str:
@@ -112,9 +136,9 @@ def build_grounded_bullets(
 
     if "passed all" in q_low or "new pool" in q_low or "all checks" in q_low:
         if passing_pools:
-            names = ", ".join(p["name"] for p in passing_pools[:3])
+            names_str = _format_name_list([p["name"] for p in passing_pools])
             bullets.append({
-                "text": f"{len(passing_pools)} of {len(trending_pools)} scanned Solana pools passed all market-structure checks ({names}) [c2].",
+                "text": f"{len(passing_pools)} of {len(trending_pools)} scanned pools passed all market-structure and token-risk checks: {names_str} [c2].",
                 "call_id": "c2",
                 "badge": "✓ grounded to c2",
                 "grounded": True,
@@ -122,7 +146,7 @@ def build_grounded_bullets(
             })
         else:
             bullets.append({
-                "text": f"0 of {len(trending_pools)} scanned Solana pools passed all checks without flags; top pool is {_pool_phrase(top_pool)} [c2]." if top_pool else "0 scanned Solana pools returned [c2].",
+                "text": f"0 of {len(trending_pools)} scanned pools passed all market-structure and token-risk checks [c2].",
                 "call_id": "c2",
                 "badge": "✓ grounded to c2",
                 "grounded": True,
@@ -130,28 +154,19 @@ def build_grounded_bullets(
             })
         if top_pool:
             bullets.append({
-                "text": f"Highest-ranked Solana pool: {_pool_phrase(top_pool)} [c2].",
+                "text": f"Highest-ranked scanned pool: {_pool_phrase(top_pool)} [c2].",
                 "call_id": "c2",
                 "badge": "✓ grounded to c2",
                 "grounded": True,
                 "source": "template",
             })
-        bullets.append({
-            "text": f"Paper portfolio totals ${total_usd:,.2f} ({weighted_24h:+.2f}% 24h) across {len(holdings)} holdings [c1].",
-            "call_id": "c1",
-            "badge": "✓ grounded to c1",
-            "grounded": True,
-            "source": "template",
-        })
     elif "trending pool" in q_low and ("holding" in q_low or "wallet" in q_low):
-        matched = [
-            p for p in trending_pools
-            if any(re.search(rf"\b{re.escape(sym)}\b", str(p.get("name", "")).upper()) for sym in held_syms)
-        ]
+        # Match ONLY on the pool's BASE asset, never the quote asset (SOL/USDC/USDT)
+        matched = [p for p in trending_pools if pool_base_symbol(p) in held_syms]
         if matched:
-            m_desc = ", ".join(_pool_phrase(p) for p in matched[:2])
+            names_str = _format_name_list([p["name"] for p in matched])
             bullets.append({
-                "text": f"{len(matched)} of {len(trending_pools)} trending Solana pools match your holdings: {m_desc} [c2].",
+                "text": f"{len(matched)} of {len(trending_pools)} trending Solana pools match your holdings by base asset: {names_str} [c2].",
                 "call_id": "c2",
                 "badge": "✓ grounded to c2",
                 "grounded": True,
@@ -159,23 +174,15 @@ def build_grounded_bullets(
             })
         else:
             bullets.append({
-                "text": f"0 of {len(trending_pools)} trending Solana pools directly match your {len(holdings)} wallet holdings [c2].",
+                "text": f"0 of {len(trending_pools)} trending Solana pools match your holdings by base asset [c2].",
                 "call_id": "c2",
                 "badge": "✓ grounded to c2",
                 "grounded": True,
                 "source": "template",
             })
-        if top_mover:
-            bullets.append({
-                "text": f"Top portfolio mover: {top_mover['symbol']} ({top_mover['change_24h_pct']:+.2f}% 24h, ${top_mover['value_usd']:,.2f} held) [c1].",
-                "call_id": "c1",
-                "badge": "✓ grounded to c1",
-                "grounded": True,
-                "source": "template",
-            })
         if not_held:
             bullets.append({
-                "text": f"Trending coins not held in your portfolio: {', '.join(c['symbol'] for c in not_held[:4])} ({len(not_held)} found) [c3].",
+                "text": f"Trending coins not held in your portfolio: {_format_name_list([c['symbol'] for c in not_held])} ({len(not_held)} found) [c3].",
                 "call_id": "c3",
                 "badge": "✓ grounded to c3",
                 "grounded": True,
@@ -207,7 +214,7 @@ def build_grounded_bullets(
             })
         if not_held:
             bullets.append({
-                "text": f"Trending coins not held: {', '.join(c['symbol'] for c in not_held[:4])} ({len(not_held)} found) [c3].",
+                "text": f"Trending coins not held: {_format_name_list([c['symbol'] for c in not_held])} ({len(not_held)} found) [c3].",
                 "call_id": "c3",
                 "badge": "✓ grounded to c3",
                 "grounded": True,

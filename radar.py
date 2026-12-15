@@ -532,7 +532,15 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
             r2 = await client.get(f"{PRO_API_ROOT}{pool_path}", headers=headers)
             lat2 = int((time.perf_counter() - t1) * 1000)
             raw_p = r2.json().get("data", []) if r2.status_code == 200 else []
-            trending_pools = [evaluate_8_safety_gates(p) for p in raw_p[:8]]
+            scored_p = [evaluate_8_safety_gates(p) for p in raw_p[:8]]
+            mints = [m for m in (base_mint_of(p) for p in raw_p[:8]) if m]
+            infos = await fetch_token_infos(client, PRO_BASE, headers, mints) if mints else {}
+            trending_pools = []
+            for raw_item, sc in zip(raw_p[:8], scored_p):
+                mint_addr = base_mint_of(raw_item)
+                t_checks, t_facts = token_checks(infos.get(mint_addr) if mint_addr else None)
+                merged = combine(sc, t_checks, t_facts)
+                trending_pools.append(merged)
             api_calls.append({
                 "id": "c2",
                 "tool": "get_solana_trending_pools",
@@ -540,7 +548,7 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
                 "path": pool_path,
                 "status": r2.status_code,
                 "latency_ms": lat2,
-                "summary": f"Scored {len(trending_pools)} trending Solana DEX pools with the 8 market-structure checks (token-risk checks are on the Pool Radar tab)",
+                "summary": f"Scored {len(trending_pools)} trending Solana DEX pools with both market-structure and token-risk checks",
                 "sample": [{"name": p["name"], "safety_score": p["safety_score"], "change_24h_pct": p["change_24h_pct"]} for p in trending_pools[:3]],
             })
         except Exception as exc:
