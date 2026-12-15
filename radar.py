@@ -539,8 +539,8 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
             for raw_item, sc in zip(raw_p[:8], scored_p):
                 mint_addr = base_mint_of(raw_item)
                 t_checks, t_facts = token_checks(raw_item, infos.get(mint_addr) if mint_addr else None)
-                merged = combine(sc, t_checks, t_facts)
-                trending_pools.append(merged)
+                sc.update(combine(sc, t_checks, t_facts))
+                trending_pools.append(sc)
             api_calls.append({
                 "id": "c2",
                 "tool": "get_solana_trending_pools",
