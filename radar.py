@@ -534,11 +534,11 @@ async def run_portfolio_market_agent(question: str = "What moved my portfolio to
             raw_p = r2.json().get("data", []) if r2.status_code == 200 else []
             scored_p = [evaluate_8_safety_gates(p) for p in raw_p[:8]]
             mints = [m for m in (base_mint_of(p) for p in raw_p[:8]) if m]
-            infos = await fetch_token_infos(client, PRO_BASE, headers, mints) if mints else {}
+            infos, _info_meta = await fetch_token_infos(client, PRO_BASE, headers, mints) if mints else ({}, {})
             trending_pools = []
             for raw_item, sc in zip(raw_p[:8], scored_p):
                 mint_addr = base_mint_of(raw_item)
-                t_checks, t_facts = token_checks(infos.get(mint_addr) if mint_addr else None)
+                t_checks, t_facts = token_checks(raw_item, infos.get(mint_addr) if mint_addr else None)
                 merged = combine(sc, t_checks, t_facts)
                 trending_pools.append(merged)
             api_calls.append({
